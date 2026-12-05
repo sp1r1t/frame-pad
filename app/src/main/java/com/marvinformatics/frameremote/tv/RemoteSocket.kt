@@ -26,6 +26,10 @@ class RemoteSocket(
     private val onState: (State) -> Unit,
     private val onError: (String) -> Unit = {},
     private val onApps: (List<TvApp>) -> Unit = {},
+    /** A text field gained (true) or lost (false) focus on the TV. */
+    private val onTextField: (Boolean) -> Unit = {},
+    /** The current content of the focused text field. */
+    private val onTvText: (String) -> Unit = {},
 ) {
     enum class State { DISCONNECTED, CONNECTING, CONNECTED }
 
@@ -65,6 +69,9 @@ class RemoteSocket(
                                 onState(State.CONNECTED)
                             }
                             "ed.installedApp.get" -> parseApps(msg).takeIf { it.isNotEmpty() }?.let(onApps)
+                            "ms.remote.imeStart" -> onTextField(true)
+                            "ms.remote.imeEnd" -> onTextField(false)
+                            "ms.remote.imeUpdate" -> decodeText(msg.optString("data"))?.let(onTvText)
                             "ms.channel.unauthorized" -> {
                                 onError("TV refused the pairing — use Re-pair in settings")
                                 webSocket.close(1000, null)
@@ -127,6 +134,28 @@ class RemoteSocket(
             .put("params", JSONObject()
                 .put("event", "ed.installedApp.get")
                 .put("to", "host"))
+        send(msg.toString())
+    }
+
+    private fun decodeText(data: String): String? =
+        runCatching { String(Base64.decode(data, Base64.DEFAULT), Charsets.UTF_8) }.getOrNull()
+
+    /** Replaces the whole content of the text field focused on the TV. */
+    fun sendText(text: String) {
+        val msg = JSONObject()
+            .put("method", "ms.remote.control")
+            .put("params", JSONObject()
+                .put("Cmd", Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
+                .put("DataOfCmd", "base64")
+                .put("TypeOfRemote", "SendInputString"))
+        send(msg.toString())
+    }
+
+    /** Confirms the TV's text input, like "Done" on its own keyboard. */
+    fun endText() {
+        val msg = JSONObject()
+            .put("method", "ms.remote.control")
+            .put("params", JSONObject().put("TypeOfRemote", "SendInputEnd"))
         send(msg.toString())
     }
 

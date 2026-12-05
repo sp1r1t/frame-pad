@@ -1,5 +1,7 @@
 package com.marvinformatics.frameremote.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -71,35 +73,54 @@ fun RemoteScreen(
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
+        var pad by rememberSaveable { mutableStateOf(PadMode.Touch) }
+        BackHandler(enabled = pad != PadMode.Touch) { pad = PadMode.Touch }
+        // While typing, the phone's keyboard takes half the screen: only the
+        // text field and the pad stay.
+        val typing = pad == PadMode.Keyboard
+
         Header(vm, state, onOpenSettings)
 
         Spacer(Modifier.height(12.dp))
 
-        if (state.config.isConfigured && !state.reachable) {
-            WakeTvButton(vm)
+        if (!typing) {
+            if (state.config.isConfigured && !state.reachable) {
+                WakeTvButton(vm)
+                Spacer(Modifier.height(12.dp))
+            }
+            AppLaunchRow(vm, state, onOpenApps)
             Spacer(Modifier.height(12.dp))
         }
 
-        AppLaunchRow(vm, state, onOpenApps)
+        PadModeRow(pad, textFieldOpen = state.tvInput.open) { pad = it }
 
         Spacer(Modifier.height(12.dp))
 
-        Touchpad(
-            vm,
-            artwork = state.artwork,
-            artworkAlpha = if (state.artMode == true) 0.35f else 0.12f,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        )
+        if (typing) {
+            TvTextField(vm, state.tvInput)
+            Spacer(Modifier.height(12.dp))
+        }
 
-        Spacer(Modifier.height(16.dp))
+        val padModifier = Modifier
+            .weight(1f)
+            .fillMaxWidth()
+        if (pad == PadMode.Numbers) {
+            NumberPad(vm, padModifier)
+        } else {
+            Touchpad(
+                vm,
+                artwork = state.artwork,
+                artworkAlpha = if (state.artMode == true) 0.35f else 0.12f,
+                modifier = padModifier,
+            )
+        }
 
-        BottomRow(vm)
-
-        Spacer(Modifier.height(16.dp))
-
-        VolumeCard(vm, state)
+        if (!typing) {
+            Spacer(Modifier.height(16.dp))
+            BottomRow(vm)
+            Spacer(Modifier.height(16.dp))
+            VolumeCard(vm, state)
+        }
 
         Spacer(Modifier.height(4.dp))
     }

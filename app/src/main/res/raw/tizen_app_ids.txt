@@ -153,3 +153,5 @@
 3202208028071
 3202301029760
 org.tizen.browser
+
+AprZAARz4r.Jellyfin

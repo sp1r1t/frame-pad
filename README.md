@@ -23,6 +23,9 @@ Wi-Fi/BT API 2.0.25), but it should work on most recent Tizen TVs.
 - **Touchpad navigation** — swipe for one arrow step, swipe and keep the
   finger down to repeat, tap for OK, touch and hold for long-press OK
 - **Back, Home, Play/Pause** below the pad
+- **Number pad** — digits, dash and OK in place of the touchpad
+- **Keyboard** — type on the phone into the text field focused on the TV; the
+  keyboard button lights amber when the TV reports an open field
 - **Your apps** — the app list is read from the TV; star any app to pin it to
   the remote. A pinned button lights amber while that app is on screen
 - **SSDP discovery** — finds the TV on first run and auto-fills its IP and

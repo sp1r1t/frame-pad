@@ -34,6 +34,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
+/** The text field focused on the TV, as far as the TV reports it. */
+data class TvInput(
+    val open: Boolean = false,
+    val text: String = "",
+    /** Counts fields, so the phone's field can start over for each one. */
+    val session: Int = 0,
+)
+
 data class DiagReport(
     val wifi: Boolean,
     val ip: String,
@@ -66,6 +74,7 @@ data class UiState(
     /** The pinned app on screen right now, if any. */
     val activeAppId: String? = null,
     val scanningApps: Boolean = false,
+    val tvInput: TvInput = TvInput(),
     val volume: Int? = null,
     val muted: Boolean = false,
     val socketState: RemoteSocket.State = RemoteSocket.State.DISCONNECTED,
@@ -116,6 +125,11 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             _state.update {
                 it.copy(
                     socketState = s,
+                    tvInput = if (s == RemoteSocket.State.DISCONNECTED) {
+                        TvInput(session = it.tvInput.session)
+                    } else {
+                        it.tvInput
+                    },
                     pairingRefused = if (s == RemoteSocket.State.CONNECTED) false else it.pairingRefused,
                 )
             }
@@ -125,6 +139,15 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 listedIds = apps.map { it.id }.toSet()
                 settings.updateApps { known -> apps + known }
             }
+        },
+        onTextField = { open ->
+            _state.update {
+                val session = if (open) it.tvInput.session + 1 else it.tvInput.session
+                it.copy(tvInput = TvInput(open = open, session = session))
+            }
+        },
+        onTvText = { text ->
+            _state.update { it.copy(tvInput = it.tvInput.copy(open = true, text = text)) }
         },
         onError = { msg ->
             if (msg.contains("refused")) {
@@ -150,7 +173,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     /** While the user is dragging the slider, polling must not fight the thumb. */
     private var volumeTouchedAt = 0L
     private var scanJob: Job? = null
-    /** TV address already scanned automatically in this process. */
+    /** TV address already searched for apps in this process. */
     private var autoScannedIp: String? = null
 
     private val catalog: List<String> by lazy {
@@ -241,7 +264,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 artSocket.requestArtMode()
                 artSocket.requestArtwork()
             }
-            if (_state.value.shelf.apps.isEmpty() && autoScannedIp != ip) {
+            // Once per run, so apps installed since the last run show up.
+            if (autoScannedIp != ip) {
                 autoScannedIp = ip
                 scanApps()
             }
@@ -374,6 +398,16 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(muted = target) }
             withIp { ip -> viewModelScope.launch { upnp.setMute(ip, target) } }
         }
+    }
+
+    fun sendText(text: String) {
+        connectSocket()
+        socket.sendText(text)
+    }
+
+    fun endText() {
+        connectSocket()
+        socket.endText()
     }
 
     // ---- Apps -----------------------------------------------------------
