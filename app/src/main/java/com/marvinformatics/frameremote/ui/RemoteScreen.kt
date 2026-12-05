@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -101,12 +102,13 @@ fun RemoteScreen(
         Spacer(Modifier.height(12.dp))
 
         if (!typing) {
-            if (state.config.isConfigured && !state.reachable) {
-                WakeTvButton(vm)
-                Spacer(Modifier.height(12.dp))
-            }
             AppLaunchRow(vm, state, onOpenApps)
             Spacer(Modifier.height(12.dp))
+            // Below the apps, so they do not jump when the TV answers.
+            if (state.config.isConfigured && !state.reachable) {
+                if (state.searching) ConnectingButton() else WakeTvButton(vm)
+                Spacer(Modifier.height(12.dp))
+            }
         }
 
         // The pad sits low, within thumb reach, and stays moderately sized.
@@ -161,6 +163,7 @@ private fun Header(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val (dotColor, label) = when {
                     !state.config.isConfigured -> Color(0xFF9AA4AF) to "not configured"
+                    !state.reachable && state.searching -> Color(0xFF9AA4AF) to "connecting…"
                     state.reachable && state.powerState == "on" -> Color(0xFF6BCB77) to "on"
                     state.reachable -> Color(0xFFE8B44A) to state.powerState
                     else -> Color(0xFFE57373) to "unreachable"
@@ -339,6 +342,23 @@ private fun VolumeCard(vm: TvViewModel, state: UiState) {
                 )
             }
         }
+    }
+}
+
+/** Holds the Wake TV button's place while the TV is still being looked for. */
+@Composable
+private fun ConnectingButton() {
+    FilledTonalButton(
+        onClick = {},
+        enabled = false,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        Spacer(Modifier.size(10.dp))
+        Text("Connecting to TV…", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

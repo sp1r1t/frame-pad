@@ -66,6 +66,8 @@ data class UiState(
     val config: TvConfig = TvConfig(),
     val loaded: Boolean = false,
     val reachable: Boolean = false,
+    /** Still looking for the TV: it has neither answered nor been given up on. */
+    val searching: Boolean = true,
     val powerState: String = "unknown",
     /** null = unknown (art channel not answering) */
     val artMode: Boolean? = null,
@@ -98,6 +100,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         /** Base of the WS identity; legacy installs paired under the bare base. */
         const val CLIENT_NAME_BASE = "FrameRemoteAndroid"
+        /** Unanswered polls in a row before the TV counts as not found. */
+        const val MISSES_TO_GIVE_UP = 3
 
         // 5 hex chars keep the full name's length a multiple of 3, so its
         // base64 form needs no padding — the exact shape verified on the TV.
@@ -176,6 +180,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     private var pollJob: Job? = null
     /** While the user is dragging the slider, polling must not fight the thumb. */
     private var volumeTouchedAt = 0L
+    /** Consecutive status polls the TV has not answered. */
+    private var misses = 0
     private var scanJob: Job? = null
     /** TV address already searched for apps in this process. */
     private var autoScannedIp: String? = null
@@ -203,6 +209,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val previous = _state.value.config
                 _state.update { it.copy(config = cfg, loaded = true) }
+                if (cfg.ip != previous.ip) startSearching()
                 if (cfg.ip.isNotBlank() &&
                     (cfg.ip != previous.ip || cfg.token != previous.token || cfg.clientName != previous.clientName)
                 ) {
@@ -229,10 +236,12 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(wifi = onWifi) }
         if (!onWifi) toast("Not on Wi-Fi — connect the phone to the TV's network")
         if (pollJob?.isActive == true) return
+        startSearching()
         pollJob = viewModelScope.launch {
             while (true) {
                 refreshStatus()
-                delay(4000)
+                // Retry quickly until the question "is it there?" is settled.
+                delay(if (_state.value.searching) 1000 else 4000)
             }
         }
         connectSocket()
@@ -246,12 +255,22 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         wifiNet.unbindProcess()
     }
 
+    private fun startSearching() {
+        misses = 0
+        _state.update { it.copy(reachable = false, searching = true) }
+    }
+
     private suspend fun refreshStatus() {
         val ip = _state.value.config.ip.takeIf { it.isNotBlank() } ?: return
         val info = rest.deviceInfo(ip)
+        if (ip != _state.value.config.ip) return
+        misses = if (info == null) misses + 1 else 0
+        // A single unanswered poll proves nothing; keep showing what we had.
+        if (info == null && misses < MISSES_TO_GIVE_UP) return
         _state.update {
             it.copy(
                 reachable = info != null,
+                searching = false,
                 powerState = info?.powerState ?: "off",
                 artMode = if (info == null) null else it.artMode,
                 activeAppId = if (info == null) null else it.activeAppId,
