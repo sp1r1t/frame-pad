@@ -91,7 +91,7 @@ fun RemoteScreen(
             else if (!state.tvPointer && pad == PadMode.Pointer) pad = PadMode.Touch
         }
 
-        Header(vm, state, onOpenSettings)
+        Header(vm, state, onOpenApps, onOpenSettings)
 
         Spacer(Modifier.height(12.dp))
 
@@ -140,7 +140,12 @@ fun RemoteScreen(
 }
 
 @Composable
-private fun Header(vm: TvViewModel, state: UiState, onOpenSettings: () -> Unit) {
+private fun Header(
+    vm: TvViewModel,
+    state: UiState,
+    onOpenApps: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -168,6 +173,9 @@ private fun Header(vm: TvViewModel, state: UiState, onOpenSettings: () -> Unit) 
                 )
             }
         }
+        IconButton(onClick = onOpenApps) {
+            Icon(Icons.Filled.Apps, contentDescription = "All apps")
+        }
         ArtModeButton(vm, state)
         IconButton(onClick = onOpenSettings) {
             Icon(Icons.Filled.Settings, contentDescription = "Settings")
@@ -178,32 +186,23 @@ private fun Header(vm: TvViewModel, state: UiState, onOpenSettings: () -> Unit) 
 @Composable
 private fun AppLaunchRow(vm: TvViewModel, state: UiState, onOpenApps: () -> Unit) {
     val pinned = state.shelf.pinnedApps
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    // Two rows that scroll together, filled left to right in pin order.
+    val rows = if (pinned.size > 2) pinned.chunked((pinned.size + 1) / 2) else listOf(pinned)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Two rows that scroll together, filled left to right in pin order.
-        val rows = if (pinned.size > 2) pinned.chunked((pinned.size + 1) / 2) else listOf(pinned)
-        Column(
-            Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            rows.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { app ->
-                        AppButton(label = app.name, active = state.activeAppId == app.id) { vm.launchApp(app) }
-                    }
-                    if (pinned.isEmpty()) {
-                        AppButton(label = "Pin your apps", active = false, onClick = onOpenApps)
-                    }
+        rows.forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { app ->
+                    AppButton(label = app.name, active = state.activeAppId == app.id) { vm.launchApp(app) }
+                }
+                if (pinned.isEmpty()) {
+                    AppButton(label = "Pin your apps", active = false, onClick = onOpenApps)
                 }
             }
-        }
-        FilledTonalIconButton(onClick = onOpenApps, modifier = Modifier.size(52.dp)) {
-            Icon(Icons.Filled.Apps, contentDescription = "All apps")
         }
     }
 }
