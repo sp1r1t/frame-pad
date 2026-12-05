@@ -1,6 +1,7 @@
 package com.marvinformatics.frameremote
 
 import android.os.Bundle
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -46,6 +47,24 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    /**
+     * The phone's volume keys drive the TV while it answers; holding one
+     * repeats. Otherwise they keep working on the phone.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (isVolumeKey(keyCode) && vm.state.value.reachable) {
+            if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) vm.volumeUp() else vm.volumeDown()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        (isVolumeKey(keyCode) && vm.state.value.reachable) || super.onKeyUp(keyCode, event)
+
+    private fun isVolumeKey(keyCode: Int) =
+        keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
 
     override fun onResume() {
         super.onResume()

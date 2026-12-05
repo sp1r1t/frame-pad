@@ -26,6 +26,7 @@ Wi-Fi/BT API 2.0.25), but it should work on most recent Tizen TVs.
   move, tap to click, drag two fingers to scroll (sent as arrow keys). The app
   switches to it by itself when the TV reports a pointer screen
 - **Back, Home, Play/Pause** below the pad
+- **Phone volume keys** change the TV's volume while the app is open
 - **Number pad** — digits, dash and OK in place of the touchpad
 - **Keyboard** — type on the phone into the text field focused on the TV; the
   keyboard button lights amber when the TV reports an open field
