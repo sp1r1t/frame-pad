@@ -22,6 +22,9 @@ Wi-Fi/BT API 2.0.25), but it should work on most recent Tizen TVs.
   genuinely powered off (unverified — see below)
 - **Touchpad navigation** — swipe for one arrow step, swipe and keep the
   finger down to repeat, tap for OK, touch and hold for long-press OK
+- **Mouse pointer** — for the TV's browser and other pointer screens: drag to
+  move, tap to click, drag two fingers to scroll (sent as arrow keys). The app
+  switches to it by itself when the TV reports a pointer screen
 - **Back, Home, Play/Pause** below the pad
 - **Number pad** — digits, dash and OK in place of the touchpad
 - **Keyboard** — type on the phone into the text field focused on the TV; the

@@ -1,6 +1,9 @@
 package com.marvinformatics.frameremote.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -61,6 +64,8 @@ import com.marvinformatics.frameremote.TvViewModel
 import com.marvinformatics.frameremote.UiState
 import com.marvinformatics.frameremote.VolumeControl
 
+private val PadHeight = 320.dp
+
 @Composable
 fun RemoteScreen(
     vm: TvViewModel,
@@ -79,6 +84,13 @@ fun RemoteScreen(
         // text field and the pad stay.
         val typing = pad == PadMode.Keyboard
 
+        // Follow the TV between swipe and pointer screens, without overriding
+        // a mode the user chose for numbers or typing.
+        LaunchedEffect(state.tvPointer) {
+            if (state.tvPointer && pad == PadMode.Touch) pad = PadMode.Pointer
+            else if (!state.tvPointer && pad == PadMode.Pointer) pad = PadMode.Touch
+        }
+
         Header(vm, state, onOpenSettings)
 
         Spacer(Modifier.height(12.dp))
@@ -92,27 +104,28 @@ fun RemoteScreen(
             Spacer(Modifier.height(12.dp))
         }
 
-        PadModeRow(pad, textFieldOpen = state.tvInput.open) { pad = it }
+        // The pad sits low, within thumb reach, and stays moderately sized.
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Bottom) {
+            PadModeRow(pad, textFieldOpen = state.tvInput.open) { pad = it }
 
-        Spacer(Modifier.height(12.dp))
-
-        if (typing) {
-            TvTextField(vm, state.tvInput)
             Spacer(Modifier.height(12.dp))
-        }
 
-        val padModifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-        if (pad == PadMode.Numbers) {
-            NumberPad(vm, padModifier)
-        } else {
-            Touchpad(
-                vm,
-                artwork = state.artwork,
-                artworkAlpha = if (state.artMode == true) 0.35f else 0.12f,
-                modifier = padModifier,
-            )
+            if (typing) {
+                TvTextField(vm, state.tvInput)
+                Spacer(Modifier.height(12.dp))
+            }
+
+            val padModifier = Modifier
+                .weight(1f, fill = false)
+                .heightIn(max = PadHeight)
+                .fillMaxHeight()
+                .fillMaxWidth()
+            val artworkAlpha = if (state.artMode == true) 0.35f else 0.12f
+            when (pad) {
+                PadMode.Numbers -> NumberPad(vm, padModifier)
+                PadMode.Pointer -> PointerPad(vm, state.artwork, artworkAlpha, padModifier)
+                else -> Touchpad(vm, state.artwork, artworkAlpha, padModifier)
+            }
         }
 
         if (!typing) {
@@ -170,17 +183,23 @@ private fun AppLaunchRow(vm: TvViewModel, state: UiState, onOpenApps: () -> Unit
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
+        // Two rows that scroll together, filled left to right in pin order.
+        val rows = if (pinned.size > 2) pinned.chunked((pinned.size + 1) / 2) else listOf(pinned)
+        Column(
             Modifier
                 .weight(1f)
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            pinned.forEach { app ->
-                AppButton(label = app.name, active = state.activeAppId == app.id) { vm.launchApp(app) }
-            }
-            if (pinned.isEmpty()) {
-                AppButton(label = "Pin your apps", active = false, onClick = onOpenApps)
+            rows.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { app ->
+                        AppButton(label = app.name, active = state.activeAppId == app.id) { vm.launchApp(app) }
+                    }
+                    if (pinned.isEmpty()) {
+                        AppButton(label = "Pin your apps", active = false, onClick = onOpenApps)
+                    }
+                }
             }
         }
         FilledTonalIconButton(onClick = onOpenApps, modifier = Modifier.size(52.dp)) {

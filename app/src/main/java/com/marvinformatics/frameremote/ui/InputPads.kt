@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -41,7 +42,7 @@ import com.marvinformatics.frameremote.TvInput
 import com.marvinformatics.frameremote.TvViewModel
 
 /** What occupies the middle of the remote. */
-enum class PadMode { Touch, Numbers, Keyboard }
+enum class PadMode { Touch, Pointer, Numbers, Keyboard }
 
 @Composable
 fun PadModeRow(mode: PadMode, textFieldOpen: Boolean, onSelect: (PadMode) -> Unit) {
@@ -67,7 +68,8 @@ fun PadModeRow(mode: PadMode, textFieldOpen: Boolean, onSelect: (PadMode) -> Uni
                 Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
             }
         }
-        ModeButton(PadMode.Touch, Icons.Filled.TouchApp, "Touchpad")
+        ModeButton(PadMode.Touch, Icons.Filled.TouchApp, "Swipe pad")
+        ModeButton(PadMode.Pointer, Icons.Filled.Mouse, "Mouse pointer")
         ModeButton(PadMode.Numbers, Icons.Filled.Dialpad, "Number pad")
         ModeButton(
             PadMode.Keyboard,

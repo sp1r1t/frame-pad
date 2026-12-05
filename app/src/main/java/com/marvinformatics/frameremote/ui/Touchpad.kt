@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -57,9 +58,10 @@ fun Touchpad(vm: TvViewModel, artwork: ImageBitmap?, artworkAlpha: Float, modifi
         buzz()
         model.sendKey(key)
     }
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+    PadSurface(
+        icon = Icons.Filled.ControlCamera,
+        artwork = artwork,
+        artworkAlpha = artworkAlpha,
         modifier = modifier
             .semantics {
                 contentDescription = "Touchpad. Swipe to move, tap for OK."
@@ -118,6 +120,16 @@ fun Touchpad(vm: TvViewModel, artwork: ImageBitmap?, artworkAlpha: Float, modifi
                     }
                 }
             },
+    )
+}
+
+/** The pad's look: a rounded field with its mode icon and the artwork behind. */
+@Composable
+internal fun PadSurface(icon: ImageVector, artwork: ImageBitmap?, artworkAlpha: Float, modifier: Modifier) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = modifier,
     ) {
         Box(Modifier.fillMaxSize()) {
             artwork?.let {
@@ -132,7 +144,7 @@ fun Touchpad(vm: TvViewModel, artwork: ImageBitmap?, artworkAlpha: Float, modifi
                 )
             }
             Icon(
-                Icons.Filled.ControlCamera,
+                icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier

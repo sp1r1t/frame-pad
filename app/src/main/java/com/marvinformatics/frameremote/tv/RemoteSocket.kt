@@ -30,6 +30,8 @@ class RemoteSocket(
     private val onTextField: (Boolean) -> Unit = {},
     /** The current content of the focused text field. */
     private val onTvText: (String) -> Unit = {},
+    /** The TV started (true) or stopped (false) showing a mouse pointer context. */
+    private val onPointer: (Boolean) -> Unit = {},
 ) {
     enum class State { DISCONNECTED, CONNECTING, CONNECTED }
 
@@ -69,6 +71,8 @@ class RemoteSocket(
                                 onState(State.CONNECTED)
                             }
                             "ed.installedApp.get" -> parseApps(msg).takeIf { it.isNotEmpty() }?.let(onApps)
+                            "ms.remote.touchEnable" -> onPointer(true)
+                            "ms.remote.touchDisable" -> onPointer(false)
                             "ms.remote.imeStart" -> onTextField(true)
                             "ms.remote.imeEnd" -> onTextField(false)
                             "ms.remote.imeUpdate" -> decodeText(msg.optString("data"))?.let(onTvText)
@@ -158,6 +162,32 @@ class RemoteSocket(
             .put("params", JSONObject().put("TypeOfRemote", "SendInputEnd"))
         send(msg.toString())
     }
+
+    /**
+     * Moves the TV's mouse pointer by a relative amount in screen pixels.
+     * Dropped while disconnected: replaying old motion later would be wrong.
+     */
+    fun movePointer(dx: Int, dy: Int) {
+        synchronized(lock) {
+            if (!connected) return
+            ws?.send(mouse("Move")
+                .apply {
+                    getJSONObject("params").put("Position", JSONObject()
+                        .put("x", dx)
+                        .put("y", dy)
+                        .put("Time", System.currentTimeMillis().toString()))
+                }
+                .toString())
+        }
+    }
+
+    fun click() = send(mouse("LeftClick").toString())
+
+    private fun mouse(cmd: String): JSONObject = JSONObject()
+        .put("method", "ms.remote.control")
+        .put("params", JSONObject()
+            .put("Cmd", cmd)
+            .put("TypeOfRemote", "ProcessMouseDevice"))
 
     /** cmd is "Click", "Press" or "Release". */
     fun sendKey(key: String, cmd: String = "Click") {

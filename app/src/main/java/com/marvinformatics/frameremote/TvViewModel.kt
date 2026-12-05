@@ -75,6 +75,8 @@ data class UiState(
     val activeAppId: String? = null,
     val scanningApps: Boolean = false,
     val tvInput: TvInput = TvInput(),
+    /** The TV reports a screen that is driven by a mouse pointer. */
+    val tvPointer: Boolean = false,
     val volume: Int? = null,
     val muted: Boolean = false,
     val socketState: RemoteSocket.State = RemoteSocket.State.DISCONNECTED,
@@ -125,6 +127,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             _state.update {
                 it.copy(
                     socketState = s,
+                    tvPointer = it.tvPointer && s != RemoteSocket.State.DISCONNECTED,
                     tvInput = if (s == RemoteSocket.State.DISCONNECTED) {
                         TvInput(session = it.tvInput.session)
                     } else {
@@ -140,6 +143,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 settings.updateApps { known -> apps + known }
             }
         },
+        onPointer = { on -> _state.update { it.copy(tvPointer = on) } },
         onTextField = { open ->
             _state.update {
                 val session = if (open) it.tvInput.session + 1 else it.tvInput.session
@@ -398,6 +402,16 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(muted = target) }
             withIp { ip -> viewModelScope.launch { upnp.setMute(ip, target) } }
         }
+    }
+
+    fun movePointer(dx: Int, dy: Int) {
+        connectSocket()
+        socket.movePointer(dx, dy)
+    }
+
+    fun click() {
+        connectSocket()
+        socket.click()
     }
 
     fun sendText(text: String) {
