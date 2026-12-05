@@ -1,11 +1,16 @@
 package com.marvinformatics.frameremote.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,16 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.SmartDisplay
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.filled.Settings
@@ -57,55 +55,58 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.marvinformatics.frameremote.TizenApps
 import com.marvinformatics.frameremote.TvViewModel
 import com.marvinformatics.frameremote.UiState
 import com.marvinformatics.frameremote.VolumeControl
 
 @Composable
-fun RemoteScreen(vm: TvViewModel, state: UiState, onOpenSettings: () -> Unit) {
+fun RemoteScreen(
+    vm: TvViewModel,
+    state: UiState,
+    onOpenSettings: () -> Unit,
+    onOpenApps: () -> Unit,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Header(state, onOpenSettings)
+        Header(vm, state, onOpenSettings)
 
-        Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(vertical = 16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            state.artwork?.let { ArtworkPreview(it, dimmed = state.artMode != true) }
-        }
+        Spacer(Modifier.height(12.dp))
 
         if (state.config.isConfigured && !state.reachable) {
             WakeTvButton(vm)
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
         }
 
-        AppLaunchRow(vm, state)
+        AppLaunchRow(vm, state, onOpenApps)
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
 
-        VolumeCard(vm, state)
-
-        Spacer(Modifier.height(24.dp))
-
-        DPad(vm)
+        Touchpad(
+            vm,
+            artwork = state.artwork,
+            artworkAlpha = if (state.artMode == true) 0.35f else 0.12f,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        )
 
         Spacer(Modifier.height(16.dp))
 
-        BottomRow(vm, state)
+        BottomRow(vm)
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(16.dp))
+
+        VolumeCard(vm, state)
+
+        Spacer(Modifier.height(4.dp))
     }
 }
 
 @Composable
-private fun Header(state: UiState, onOpenSettings: () -> Unit) {
+private fun Header(vm: TvViewModel, state: UiState, onOpenSettings: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -133,6 +134,7 @@ private fun Header(state: UiState, onOpenSettings: () -> Unit) {
                 )
             }
         }
+        ArtModeButton(vm, state)
         IconButton(onClick = onOpenSettings) {
             Icon(Icons.Filled.Settings, contentDescription = "Settings")
         }
@@ -140,58 +142,42 @@ private fun Header(state: UiState, onOpenSettings: () -> Unit) {
 }
 
 @Composable
-private fun ArtworkPreview(art: ImageBitmap, dimmed: Boolean) {
-    Image(
-        bitmap = art,
-        contentDescription = "Artwork on the TV",
-        contentScale = ContentScale.Fit,
-        alpha = if (dimmed) 0.35f else 1f,
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(art.width.toFloat() / art.height)
-            .clip(RoundedCornerShape(12.dp)),
-    )
-}
-
-@Composable
-private fun AppLaunchRow(vm: TvViewModel, state: UiState) {
+private fun AppLaunchRow(vm: TvViewModel, state: UiState, onOpenApps: () -> Unit) {
+    val pinned = state.shelf.pinnedApps
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Neutral Material glyphs, deliberately not the trademarked brand
-        // logos (public MIT repo; F-Droid rejects non-free assets). The
-        // label is what identifies the app; the icon makes the two buttons
-        // distinguishable at a glance.
-        AppButton(
-            label = "Plex",
-            icon = Icons.Filled.Movie,
-            active = state.plexActive == true,
-            modifier = Modifier.weight(1f),
-        ) { vm.launchApp(TizenApps.PLEX, "Plex") }
-        AppButton(
-            label = "YouTube",
-            icon = Icons.Filled.SmartDisplay,
-            active = state.youtubeActive == true,
-            modifier = Modifier.weight(1f),
-        ) { vm.launchApp(TizenApps.YOUTUBE, "YouTube") }
+        Row(
+            Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            pinned.forEach { app ->
+                AppButton(label = app.name, active = state.activeAppId == app.id) { vm.launchApp(app) }
+            }
+            if (pinned.isEmpty()) {
+                AppButton(label = "Pin your apps", active = false, onClick = onOpenApps)
+            }
+        }
+        FilledTonalIconButton(onClick = onOpenApps, modifier = Modifier.size(52.dp)) {
+            Icon(Icons.Filled.Apps, contentDescription = "All apps")
+        }
     }
 }
 
 @Composable
-private fun AppButton(
-    label: String,
-    icon: ImageVector,
-    active: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
+private fun AppButton(label: String, active: Boolean, onClick: () -> Unit) {
     // Active = the app is the one visible on the TV right now (the per-app
     // REST status; keyed off "visible", never "running"). Purely visual —
     // tapping always just launches.
     FilledTonalButton(
         onClick = onClick,
-        modifier = modifier.height(52.dp),
+        modifier = Modifier
+            .height(52.dp)
+            .widthIn(max = 180.dp),
         shape = RoundedCornerShape(16.dp),
         colors = if (active) {
             ButtonDefaults.filledTonalButtonColors(
@@ -202,9 +188,7 @@ private fun AppButton(
             ButtonDefaults.filledTonalButtonColors()
         },
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.size(8.dp))
-        Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -301,47 +285,6 @@ private fun VolumeCard(vm: TvViewModel, state: UiState) {
 }
 
 @Composable
-private fun DPad(vm: TvViewModel) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        DPadWheel(vm)
-    }
-}
-
-@Composable
-private fun DPadWheel(vm: TvViewModel) {
-    Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxSize(),
-        ) {}
-        DirButton(Icons.Filled.KeyboardArrowUp, "Up", Modifier.align(Alignment.TopCenter)) { vm.sendKey("KEY_UP") }
-        DirButton(Icons.Filled.KeyboardArrowDown, "Down", Modifier.align(Alignment.BottomCenter)) { vm.sendKey("KEY_DOWN") }
-        DirButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Left", Modifier.align(Alignment.CenterStart)) { vm.sendKey("KEY_LEFT") }
-        DirButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Right", Modifier.align(Alignment.CenterEnd)) { vm.sendKey("KEY_RIGHT") }
-        FilledIconButton(
-            onClick = { vm.sendKey("KEY_ENTER") },
-            modifier = Modifier.size(92.dp),
-            shape = CircleShape,
-        ) {
-            Text("OK", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun DirButton(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    IconButton(onClick = onClick, modifier = modifier.size(72.dp)) {
-        Icon(icon, contentDescription = label, modifier = Modifier.size(40.dp))
-    }
-}
-
-@Composable
 private fun WakeTvButton(vm: TvViewModel) {
     FilledTonalButton(
         onClick = { vm.wakeTv() },
@@ -357,74 +300,52 @@ private fun WakeTvButton(vm: TvViewModel) {
 }
 
 @Composable
-private fun BottomRow(vm: TvViewModel, state: UiState) {
+private fun ArtModeButton(vm: TvViewModel, state: UiState) {
+    // On a Frame TV, KEY_POWER toggles Art Mode — the TV never powers down
+    // from software. Amber only while art mode is actually on.
+    val artOn = state.artMode == true
+    FilledIconButton(
+        onClick = { vm.toggleArtMode() },
+        enabled = state.reachable,
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = if (artOn) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.surfaceVariant,
+            contentColor = if (artOn) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+    ) {
+        Icon(
+            Icons.Filled.Wallpaper,
+            contentDescription = if (artOn) "Art Mode is on" else "Toggle Art Mode",
+        )
+    }
+}
+
+@Composable
+private fun BottomRow(vm: TvViewModel) {
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
-        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        LabeledAction(label = "Back") {
-            FilledTonalIconButton(
-                onClick = { vm.sendKey("KEY_RETURN") },
-                modifier = Modifier.size(64.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
-        }
-        // On a Frame TV, KEY_POWER toggles Art Mode — the TV never powers
-        // down from software. Label the button for what it actually does.
-        val artLabel = when (state.artMode) {
-            true -> "Art Mode · on"
-            false -> "Art Mode · off"
-            null -> "Art Mode"
-        }
-        // Amber = active, matching the Plex/YouTube convention: icon AND
-        // caption take the primary colour only while art mode is actually
-        // on; off and unknown get the same neutral treatment as Back/Home.
-        val artOn = state.artMode == true
-        LabeledAction(
-            label = artLabel,
-            labelColor = if (artOn) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-        ) {
-            FilledIconButton(
-                onClick = { vm.toggleArtMode() },
-                enabled = state.reachable,
-                modifier = Modifier.size(72.dp),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = if (artOn) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = if (artOn) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-            ) {
-                Icon(Icons.Filled.Wallpaper, contentDescription = "Toggle Art Mode", modifier = Modifier.size(30.dp))
-            }
-        }
-        LabeledAction(label = "Home") {
-            FilledTonalIconButton(
-                onClick = { vm.sendKey("KEY_HOME") },
-                modifier = Modifier.size(64.dp),
-            ) {
-                Icon(Icons.Filled.Home, contentDescription = "Home")
+        RoundKey(Icons.AutoMirrored.Filled.Undo, "Back") { vm.sendKey("KEY_RETURN") }
+        RoundKey(Icons.Filled.Home, "Home") { vm.sendKey("KEY_HOME") }
+        RoundButton(onClick = { vm.sendKey("KEY_PLAY_BACK") }) {
+            Row(Modifier.semantics { contentDescription = "Play or pause" }) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(26.dp))
+                Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(26.dp))
             }
         }
     }
 }
 
 @Composable
-private fun LabeledAction(
-    label: String,
-    labelColor: Color? = null,
-    content: @Composable () -> Unit,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        content()
-        Spacer(Modifier.height(4.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.labelSmall,
-            color = labelColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+private fun RoundKey(icon: ImageVector, label: String, onClick: () -> Unit) {
+    RoundButton(onClick) {
+        Icon(icon, contentDescription = label, modifier = Modifier.size(30.dp))
     }
+}
+
+@Composable
+private fun RoundButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(72.dp), content = content)
 }

@@ -5,8 +5,16 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import com.marvinformatics.frameremote.data.TvApp
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+
+sealed interface AppLookup {
+    data class Found(val app: TvApp) : AppLookup
+    data object Missing : AppLookup
+    /** The TV did not give a usable answer; says nothing about the app. */
+    data object Unknown : AppLookup
+}
 
 data class DeviceInfo(
     val name: String,
@@ -19,8 +27,8 @@ data class DeviceInfo(
 /**
  * Samsung Tizen REST API on port 8001. Unauthenticated on-LAN endpoints.
  *
- * Firmware quirk (verified on QN65LS03DAGXZD / API 2.0.25): the applications
- * *list* endpoint is 404, but per-app GET (status) and POST (launch) both work.
+ * Firmware quirk (API 2.0.25): the applications *list* endpoint is 404, but
+ * per-app GET (status) and POST (launch) both work.
  */
 class RestApi {
 
@@ -69,6 +77,23 @@ class RestApi {
                 JSONObject(resp.body!!.string()).optBoolean("visible")
             }
         }.getOrNull()
+    }
+
+    /** Asks whether one app id is installed, and under which name. */
+    suspend fun lookupApp(ip: String, appId: String): AppLookup = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder().url("http://$ip:8001/api/v2/applications/$appId").build()
+            client.newCall(req).execute().use { resp ->
+                when {
+                    resp.code == 404 -> AppLookup.Missing
+                    !resp.isSuccessful -> AppLookup.Unknown
+                    else -> {
+                        val name = JSONObject(resp.body!!.string()).optString("name")
+                        if (name.isBlank()) AppLookup.Unknown else AppLookup.Found(TvApp(appId, name))
+                    }
+                }
+            }
+        }.getOrDefault(AppLookup.Unknown)
     }
 
     /** Launch an app by Tizen id. Returns true when the TV acknowledged. */

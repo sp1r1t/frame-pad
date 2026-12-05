@@ -1,6 +1,7 @@
 package com.marvinformatics.frameremote.tv
 
 import android.util.Base64
+import com.marvinformatics.frameremote.data.TvApp
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -24,6 +25,7 @@ class RemoteSocket(
     private val onToken: (String) -> Unit,
     private val onState: (State) -> Unit,
     private val onError: (String) -> Unit = {},
+    private val onApps: (List<TvApp>) -> Unit = {},
 ) {
     enum class State { DISCONNECTED, CONNECTING, CONNECTED }
 
@@ -62,6 +64,7 @@ class RemoteSocket(
                                 }
                                 onState(State.CONNECTED)
                             }
+                            "ed.installedApp.get" -> parseApps(msg).takeIf { it.isNotEmpty() }?.let(onApps)
                             "ms.channel.unauthorized" -> {
                                 onError("TV refused the pairing — use Re-pair in settings")
                                 webSocket.close(1000, null)
@@ -104,6 +107,27 @@ class RemoteSocket(
             val socket = ws
             if (socket != null && connected) socket.send(json) else pending.addLast(json)
         }
+    }
+
+    private fun parseApps(msg: JSONObject): List<TvApp> {
+        val list = msg.optJSONObject("data")?.optJSONArray("data") ?: return emptyList()
+        return (0 until list.length()).mapNotNull { i ->
+            val app = list.optJSONObject(i) ?: return@mapNotNull null
+            val id = app.optString("appId")
+            val name = app.optString("name")
+            if (!TvApp.isValidId(id) || name.isBlank()) null
+            else TvApp(id, name, deepLink = app.optInt("app_type") == 2)
+        }
+    }
+
+    /** Asks the TV for its app list. Not every firmware answers. */
+    fun requestInstalledApps() {
+        val msg = JSONObject()
+            .put("method", "ms.channel.emit")
+            .put("params", JSONObject()
+                .put("event", "ed.installedApp.get")
+                .put("to", "host"))
+        send(msg.toString())
     }
 
     /** cmd is "Click", "Press" or "Release". */

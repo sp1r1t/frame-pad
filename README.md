@@ -1,4 +1,8 @@
-# Frame Remote
+# Frame Pad
+
+A fork of [velo/frame-remote](https://github.com/velo/frame-remote) (MIT) with a
+touchpad instead of the D-pad wheel and your own TV's apps instead of fixed
+Plex/YouTube buttons.
 
 A native Android remote for Samsung Frame TVs (Tizen) that talks to the TV
 **directly over your LAN**. No Samsung account, no SmartThings, no cloud
@@ -16,25 +20,14 @@ Wi-Fi/BT API 2.0.25), but it should work on most recent Tizen TVs.
   (see "The Frame's power model" below); the button shows the current state
 - **Wake TV** — a separate, explicit Wake-on-LAN action for a TV that is
   genuinely powered off (unverified — see below)
-- **D-pad navigation** — up/down/left/right, OK, back, home
-- **One-tap app launch** — Plex and YouTube by Tizen app id; the button
-  lights amber when that app is the one on screen (per-app REST status,
-  keyed off `visible` — `running` stays true for backgrounded apps)
+- **Touchpad navigation** — swipe for one arrow step, swipe and keep the
+  finger down to repeat, tap for OK, touch and hold for long-press OK
+- **Back, Home, Play/Pause** below the pad
+- **Your apps** — the app list is read from the TV; star any app to pin it to
+  the remote. A pinned button lights amber while that app is on screen
 - **SSDP discovery** — finds the TV on first run and auto-fills its IP and
   MAC; manual entry as fallback
 - Dark, one-handed, thumb-reachable layout
-
-## Install (Obtainium)
-
-Get [Obtainium](https://github.com/ImranR98/Obtainium) and add this app URL:
-
-```
-https://github.com/velo/frame-remote
-```
-
-Obtainium picks up the APK attached to the latest GitHub release and keeps
-it updated. You can also just download the APK from the
-[releases page](https://github.com/velo/frame-remote/releases) and sideload it.
 
 ## First run
 
@@ -84,16 +77,17 @@ the most reliable.
 | Absolute volume + mute | UPnP SOAP, `http://tv:9197/upnp/control/RenderingControl1` |
 | Keys (nav, art-mode toggle, back, home) | `wss://tv:8002/api/v2/channels/samsung.remote.control` |
 | Art Mode state | `wss://tv:8002/api/v2/channels/com.samsung.art-app` (`get_artmode_status`) |
+| App discovery | WS `ed.installedApp.get`, plus `GET http://tv:8001/api/v2/applications/<appId>` for every id in `res/raw/tizen_app_ids.txt` |
 | App launch | `POST http://tv:8001/api/v2/applications/<appId>` (WS `ed.apps.launch` fallback) |
 | Wake TV | Wake-on-LAN magic packet (UDP 9/7) — unverified, see above |
 
 The TV's WebSocket uses a self-signed certificate; the app relaxes TLS
 verification **only** for the configured TV host, never globally.
 
-Firmware quirks this app works around (observed on 2.0.25): the
-`applications` list endpoint returns 404 and `app_list` over the WebSocket
-never answers — so apps are launched by known id (Plex `3201512006963`,
-YouTube `111299001912`) instead of enumerating.
+The `applications` list endpoint returns 404 on API 2.0.25 and not every
+firmware answers `ed.installedApp.get`, so apps are also found by asking for
+each known id. An app with an unknown id can be added by hand in the Apps
+screen.
 
 ## Building
 
@@ -134,19 +128,6 @@ Release. Signing uses the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`,
   after pairing succeeds.
 - Discovery needs the TV awake; manual IP entry is always available in
   settings regardless of what discovery finds.
-- **Why the Home button never lights up**: it can't, and that is by
-  design, not an oversight. Amber means "this is what the TV is showing",
-  and the TV offers no way to know it is on its home screen. Three
-  independent probes against the real TV all came up empty: candidate
-  home-screen app ids all return 404 on the per-app status endpoint, the
-  full `:8001/api/v2/` device info contains no current-app or
-  current-source field, and UPnP `AVTransport` reports
-  `NO_MEDIA_PRESENT` with an empty `CurrentURI` regardless of what the
-  panel shows (that transport is the DMR casting channel, not a mirror of
-  the screen). Inferring "home" from "neither tracked app visible and art
-  mode off" would also match live TV, Netflix, or any other untracked
-  app — and a highlight that lies is worse than none. So Home stays
-  neutral, always.
 
 ## Privacy
 

@@ -6,7 +6,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.marvinformatics.frameremote.data.AppShelf
 import com.marvinformatics.frameremote.data.SettingsRepository
+import com.marvinformatics.frameremote.data.TvApp
+import com.marvinformatics.frameremote.tv.AppLookup
 import com.marvinformatics.frameremote.data.TvConfig
 import com.marvinformatics.frameremote.tv.DiscoveredTv
 import com.marvinformatics.frameremote.tv.WifiNet
@@ -19,6 +22,7 @@ import com.marvinformatics.frameremote.tv.Upnp
 import com.marvinformatics.frameremote.tv.Wol
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -27,13 +31,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-object TizenApps {
-    // Both ids verified against a QN65LS03DAGXZD (2024 Frame): the REST POST
-    // launch returns 200/true and the app comes to the foreground.
-    const val PLEX = "3201512006963"
-    const val YOUTUBE = "111299001912"
-}
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 data class DiagReport(
     val wifi: Boolean,
@@ -63,17 +62,10 @@ data class UiState(
     /** null = unknown (art channel not answering) */
     val artMode: Boolean? = null,
     val artwork: ImageBitmap? = null,
-    /**
-     * Foreground state of the launchable apps (null = unknown). Drives the
-     * amber highlight only — a transient poll failure keeps the previous
-     * value, a sustained one settles back to unknown/grey. There is no Home
-     * equivalent: the firmware exposes no home-screen app id (all candidates
-     * 404), and inferring "home" from everything-else-off also matches live
-     * TV or any untracked app, so Home is deliberately never highlighted —
-     * a highlight that lies is worse than none.
-     */
-    val plexActive: Boolean? = null,
-    val youtubeActive: Boolean? = null,
+    val shelf: AppShelf = AppShelf(),
+    /** The pinned app on screen right now, if any. */
+    val activeAppId: String? = null,
+    val scanningApps: Boolean = false,
     val volume: Int? = null,
     val muted: Boolean = false,
     val socketState: RemoteSocket.State = RemoteSocket.State.DISCONNECTED,
@@ -89,8 +81,6 @@ data class UiState(
     val diagRunning: Boolean = false,
     val toast: String? = null,
 )
-
-private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 class TvViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -113,17 +103,27 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
-    private val socket = RemoteSocket(
+    /** Ids in the TV's latest own app list; these survive a REST "not found". */
+    private var listedIds = emptySet<String>()
+
+    private val socket: RemoteSocket = RemoteSocket(
         onToken = { token ->
             viewModelScope.launch { settings.saveToken(token) }
             toast("Paired with the TV")
         },
         onState = { s ->
+            if (s == RemoteSocket.State.CONNECTED) requestAppList()
             _state.update {
                 it.copy(
                     socketState = s,
                     pairingRefused = if (s == RemoteSocket.State.CONNECTED) false else it.pairingRefused,
                 )
+            }
+        },
+        onApps = { apps ->
+            viewModelScope.launch {
+                listedIds = apps.map { it.id }.toSet()
+                settings.updateApps { known -> apps + known }
             }
         },
         onError = { msg ->
@@ -133,6 +133,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             }
         },
     )
+
+    private fun requestAppList() = socket.requestInstalledApps()
 
     private val artSocket = ArtSocket(
         onArtMode = { on -> _state.update { it.copy(artMode = on) } },
@@ -147,11 +149,20 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     private var pollJob: Job? = null
     /** While the user is dragging the slider, polling must not fight the thumb. */
     private var volumeTouchedAt = 0L
-    /** Consecutive app-status poll failures; >= 3 settles the highlight to unknown. */
-    private var plexFails = 0
-    private var youtubeFails = 0
+    private var scanJob: Job? = null
+    /** TV address already scanned automatically in this process. */
+    private var autoScannedIp: String? = null
+
+    private val catalog: List<String> by lazy {
+        getApplication<Application>().resources.openRawResource(R.raw.tizen_app_ids)
+            .bufferedReader()
+            .useLines { lines -> lines.map { it.trim() }.filter(TvApp::isValidId).toList() }
+    }
 
     init {
+        viewModelScope.launch {
+            settings.shelf.collect { shelf -> _state.update { it.copy(shelf = shelf) } }
+        }
         viewModelScope.launch {
             settings.config.collect { cfg ->
                 if (cfg.clientName.isBlank()) {
@@ -216,8 +227,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 reachable = info != null,
                 powerState = info?.powerState ?: "off",
                 artMode = if (info == null) null else it.artMode,
-                plexActive = if (info == null) null else it.plexActive,
-                youtubeActive = if (info == null) null else it.youtubeActive,
+                activeAppId = if (info == null) null else it.activeAppId,
             )
         }
         // Opportunistically keep the MAC in sync for Wake-on-LAN.
@@ -231,38 +241,34 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 artSocket.requestArtMode()
                 artSocket.requestArtwork()
             }
-            // One concurrent burst per poll: volume, mute, and the two app
-            // foreground probes (~30 ms each on the LAN).
-            val (vol, mute, plexVis, ytVis) = coroutineScope {
-                val volD = async { upnp.getVolume(ip) }
-                val plexD = async { rest.appVisible(ip, TizenApps.PLEX) }
-                val ytD = async { rest.appVisible(ip, TizenApps.YOUTUBE) }
-                val v = volD.await()
-                val muteD = async { if (v != null) upnp.getMute(ip) else null }
-                Quad(v, muteD.await(), plexD.await(), ytD.await())
+            if (_state.value.shelf.apps.isEmpty() && autoScannedIp != ip) {
+                autoScannedIp = ip
+                scanApps()
             }
-            plexFails = if (plexVis == null) plexFails + 1 else 0
-            youtubeFails = if (ytVis == null) youtubeFails + 1 else 0
-            _state.update {
-                it.copy(
-                    // The TV is reachable, so a UPnP failure here means the
-                    // absolute-volume service refused us (observed: HTTP 401
-                    // while unauthorized). Degrade to key stepping honestly
-                    // instead of showing a slider that does nothing.
-                    volumeControl = if (vol != null) VolumeControl.ABSOLUTE else VolumeControl.KEYS,
-                    volume = if (System.currentTimeMillis() - volumeTouchedAt > 1500) vol ?: it.volume else it.volume,
-                    muted = mute ?: it.muted,
-                    plexActive = when {
-                        plexVis != null -> plexVis
-                        plexFails >= 3 -> null
-                        else -> it.plexActive
-                    },
-                    youtubeActive = when {
-                        ytVis != null -> ytVis
-                        youtubeFails >= 3 -> null
-                        else -> it.youtubeActive
-                    },
-                )
+            // One concurrent burst per poll: volume, mute, and the foreground
+            // probes of the pinned apps.
+            val pinned = _state.value.shelf.pinnedApps
+            coroutineScope {
+                val active = async {
+                    pinned.map { app -> async { app.id.takeIf { rest.appVisible(ip, app.id) == true } } }
+                        .awaitAll()
+                        .firstNotNullOfOrNull { it }
+                }
+                val vol = upnp.getVolume(ip)
+                val mute = if (vol != null) upnp.getMute(ip) else null
+                val activeId = active.await()
+                _state.update {
+                    it.copy(
+                        // The TV is reachable, so a UPnP failure here means the
+                        // absolute-volume service refused us (observed: HTTP 401
+                        // while unauthorized). Degrade to key stepping honestly
+                        // instead of showing a slider that does nothing.
+                        volumeControl = if (vol != null) VolumeControl.ABSOLUTE else VolumeControl.KEYS,
+                        volume = if (System.currentTimeMillis() - volumeTouchedAt > 1500) vol ?: it.volume else it.volume,
+                        muted = mute ?: it.muted,
+                        activeAppId = activeId,
+                    )
+                }
             }
         }
     }
@@ -283,6 +289,13 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     fun sendKey(key: String) {
         connectSocket()
         socket.sendKey(key)
+    }
+
+    /** Press-and-hold: every "Press" must be followed by a "Release". */
+    fun holdKey(key: String, down: Boolean) {
+        // Never reconnect just to release: that would reopen a paused app's socket.
+        if (down) connectSocket()
+        socket.sendKey(key, if (down) "Press" else "Release")
     }
 
     /**
@@ -363,17 +376,78 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun launchApp(appId: String, label: String) {
+    // ---- Apps -----------------------------------------------------------
+
+    fun launchApp(app: TvApp) {
         viewModelScope.launch {
             val ip = _state.value.config.ip.takeIf { it.isNotBlank() } ?: return@launch
-            val ok = rest.launchApp(ip, appId)
+            val ok = rest.launchApp(ip, app.id)
             if (!ok) {
                 // Firmware fallback: launch over the remote WebSocket.
                 connectSocket()
-                socket.launchApp(appId)
+                socket.launchApp(app.id, if (app.deepLink) "DEEP_LINK" else "NATIVE_LAUNCH")
             }
-            toast("Launching $label…")
+            toast("Launching ${app.name}…")
         }
+    }
+
+    /**
+     * Finds the TV's apps two ways at once: asks for the list over the
+     * WebSocket (answered only by some firmwares, merged in as it arrives),
+     * and asks about every catalog and already-known id over REST.
+     */
+    fun scanApps() {
+        val ip = _state.value.config.ip.takeIf { it.isNotBlank() } ?: return
+        if (scanJob?.isActive == true) return
+        scanJob = viewModelScope.launch {
+            _state.update { it.copy(scanningApps = true) }
+            try {
+                connectSocket()
+                socket.requestInstalledApps()
+                val ids = (catalog + _state.value.shelf.apps.map { it.id }).distinct()
+                val permits = Semaphore(4)
+                val results = coroutineScope {
+                    ids.map { id -> async { id to permits.withPermit { rest.lookupApp(ip, id) } } }.awaitAll()
+                }.toMap()
+                if (_state.value.config.ip != ip) return@launch
+                val found = results.values.filterIsInstance<AppLookup.Found>().map { it.app }
+                settings.updateApps { known ->
+                    // Drop only what the TV positively denies; keep the rest,
+                    // including apps outside the catalog from the WebSocket list.
+                    val kept = known.filter { results[it.id] != AppLookup.Missing || it.id in listedIds }
+                    val keptIds = kept.map { it.id }.toSet()
+                    kept + found.filter { it.id !in keptIds }
+                }
+                if (found.isEmpty() && results.values.all { it == AppLookup.Unknown }) {
+                    toast("The TV did not answer the app search")
+                }
+            } finally {
+                _state.update { it.copy(scanningApps = false) }
+            }
+        }
+    }
+
+    fun addAppById(id: String) {
+        val appId = id.trim()
+        val ip = _state.value.config.ip.takeIf { it.isNotBlank() } ?: return
+        if (!TvApp.isValidId(appId)) {
+            toast("That is not a valid app ID")
+            return
+        }
+        viewModelScope.launch {
+            when (val result = rest.lookupApp(ip, appId)) {
+                is AppLookup.Found -> {
+                    settings.updateApps { known -> known + result.app }
+                    toast("Added ${result.app.name}")
+                }
+                AppLookup.Missing -> toast("The TV has no app with that ID")
+                AppLookup.Unknown -> toast("The TV did not answer")
+            }
+        }
+    }
+
+    fun togglePin(app: TvApp) {
+        viewModelScope.launch { settings.togglePin(app.id) }
     }
 
     // ---- Setup ----------------------------------------------------------

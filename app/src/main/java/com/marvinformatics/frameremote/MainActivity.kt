@@ -19,12 +19,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.marvinformatics.frameremote.ui.AppsScreen
 import com.marvinformatics.frameremote.ui.DiagnosticsScreen
 import com.marvinformatics.frameremote.ui.FrameRemoteTheme
 import com.marvinformatics.frameremote.ui.RemoteScreen
 import com.marvinformatics.frameremote.ui.SettingsScreen
 
-private enum class Screen { Remote, Settings, Diagnostics }
+private enum class Screen { Remote, Apps, Settings, Diagnostics }
 
 class MainActivity : ComponentActivity() {
 
@@ -72,6 +73,7 @@ private fun App(vm: TvViewModel) {
     val backGoesSomewhere = when (screen) {
         Screen.Diagnostics -> true
         Screen.Settings -> state.config.isConfigured
+        Screen.Apps -> true
         Screen.Remote -> false
     }
     BackHandler(enabled = backGoesSomewhere) {
@@ -97,7 +99,14 @@ private fun App(vm: TvViewModel) {
                 onClose = { screen = Screen.Remote },
                 onOpenDiagnostics = { screen = Screen.Diagnostics },
             )
+        screen == Screen.Apps ->
+            AppsScreen(vm, state, onClose = { screen = Screen.Remote })
         else ->
-            RemoteScreen(vm, state, onOpenSettings = { screen = Screen.Settings })
+            RemoteScreen(
+                vm,
+                state,
+                onOpenSettings = { screen = Screen.Settings },
+                onOpenApps = { screen = Screen.Apps },
+            )
     }
 }

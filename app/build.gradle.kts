@@ -9,7 +9,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.marvinformatics.frameremote"
+        applicationId = "at.jinn.frameremote"
         minSdk = 26
         targetSdk = 35
         versionCode = 11

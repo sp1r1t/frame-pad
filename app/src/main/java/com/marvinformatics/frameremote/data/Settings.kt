@@ -26,6 +26,14 @@ data class TvConfig(
     val isConfigured: Boolean get() = ip.isNotBlank()
 }
 
+/** The apps found on the TV, and the ids pinned to the remote, in pin order. */
+data class AppShelf(
+    val apps: List<TvApp> = emptyList(),
+    val pinned: List<String> = emptyList(),
+) {
+    val pinnedApps: List<TvApp> get() = pinned.mapNotNull { id -> apps.firstOrNull { it.id == id } }
+}
+
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
@@ -34,6 +42,8 @@ class SettingsRepository(private val context: Context) {
         val TOKEN = stringPreferencesKey("tv_token")
         val NAME = stringPreferencesKey("tv_name")
         val CLIENT_NAME = stringPreferencesKey("client_name")
+        val APPS = stringPreferencesKey("tv_apps")
+        val PINNED = stringPreferencesKey("pinned_apps")
     }
 
     val config: Flow<TvConfig> = context.dataStore.data.map { p ->
@@ -46,6 +56,31 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
+    val shelf: Flow<AppShelf> = context.dataStore.data.map { p ->
+        AppShelf(
+            apps = TvApp.listFromJson(p[Keys.APPS]),
+            pinned = p[Keys.PINNED]?.split('\n')?.filter { it.isNotBlank() } ?: emptyList(),
+        )
+    }
+
+    /** Atomically rewrites the stored app list. */
+    suspend fun updateApps(change: (List<TvApp>) -> List<TvApp>) {
+        context.dataStore.edit { p ->
+            val apps = change(TvApp.listFromJson(p[Keys.APPS]))
+                .distinctBy { it.id }
+                .sortedBy { it.name.lowercase() }
+            p[Keys.APPS] = TvApp.listToJson(apps)
+        }
+    }
+
+    suspend fun togglePin(appId: String) {
+        context.dataStore.edit { p ->
+            val pinned = p[Keys.PINNED]?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+            val next = if (appId in pinned) pinned - appId else pinned + appId
+            p[Keys.PINNED] = next.joinToString("\n")
+        }
+    }
+
     suspend fun saveTv(ip: String, mac: String, name: String) {
         context.dataStore.edit { p ->
             val previousIp = p[Keys.IP]
@@ -53,7 +88,11 @@ class SettingsRepository(private val context: Context) {
             p[Keys.MAC] = mac
             p[Keys.NAME] = name
             // A different TV means the old pairing token is meaningless.
-            if (previousIp != null && previousIp != ip) p.remove(Keys.TOKEN)
+            if (previousIp != null && previousIp != ip) {
+                p.remove(Keys.TOKEN)
+                p.remove(Keys.APPS)
+                p.remove(Keys.PINNED)
+            }
         }
     }
 
