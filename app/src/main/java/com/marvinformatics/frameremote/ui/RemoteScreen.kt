@@ -8,7 +8,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Pause
@@ -65,6 +68,8 @@ import com.marvinformatics.frameremote.UiState
 import com.marvinformatics.frameremote.VolumeControl
 
 private val PadHeight = 320.dp
+private val AppGap = 8.dp
+private const val APPS_PER_ROW = 3
 
 @Composable
 fun RemoteScreen(
@@ -186,21 +191,28 @@ private fun Header(
 @Composable
 private fun AppLaunchRow(vm: TvViewModel, state: UiState, onOpenApps: () -> Unit) {
     val pinned = state.shelf.pinnedApps
-    // Two rows that scroll together, filled left to right in pin order.
-    val rows = if (pinned.size > 2) pinned.chunked((pinned.size + 1) / 2) else listOf(pinned)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        rows.forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { app ->
-                    AppButton(label = app.name, active = state.activeAppId == app.id) { vm.launchApp(app) }
-                }
-                if (pinned.isEmpty()) {
-                    AppButton(label = "Pin your apps", active = false, onClick = onOpenApps)
+    if (pinned.isEmpty()) {
+        AppButton("Pin your apps", active = false, modifier = Modifier.fillMaxWidth(), onClick = onOpenApps)
+        return
+    }
+    // Three equal buttons fill a row. Up to six apps fit in two rows; beyond
+    // that both rows grow sideways and scroll together, in pin order.
+    val rows = pinned.chunked(maxOf(APPS_PER_ROW, (pinned.size + 1) / 2))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val buttonWidth = (maxWidth - AppGap * (APPS_PER_ROW - 1)) / APPS_PER_ROW
+        Column(
+            Modifier.horizontalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(AppGap),
+        ) {
+            rows.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(AppGap)) {
+                    row.forEach { app ->
+                        AppButton(
+                            label = app.name,
+                            active = state.activeAppId == app.id,
+                            modifier = Modifier.width(buttonWidth),
+                        ) { vm.launchApp(app) }
+                    }
                 }
             }
         }
@@ -208,16 +220,15 @@ private fun AppLaunchRow(vm: TvViewModel, state: UiState, onOpenApps: () -> Unit
 }
 
 @Composable
-private fun AppButton(label: String, active: Boolean, onClick: () -> Unit) {
+private fun AppButton(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     // Active = the app is the one visible on the TV right now (the per-app
     // REST status; keyed off "visible", never "running"). Purely visual —
     // tapping always just launches.
     FilledTonalButton(
         onClick = onClick,
-        modifier = Modifier
-            .height(52.dp)
-            .widthIn(max = 180.dp),
+        modifier = modifier.height(56.dp),
         shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp),
         colors = if (active) {
             ButtonDefaults.filledTonalButtonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -227,7 +238,15 @@ private fun AppButton(label: String, active: Boolean, onClick: () -> Unit) {
             ButtonDefaults.filledTonalButtonColors()
         },
     ) {
-        Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            label,
+            fontSize = 15.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
