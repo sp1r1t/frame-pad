@@ -1,0 +1,8 @@
+Bluetooth mouse and keyboard, and a smoother swipe pad.
+
+- Use the phone as a Bluetooth mouse for another device, with wheel scrolling and right click
+- Tap the chip on the mouse pad to switch between the TV and the Bluetooth device, hold it to connect or pair
+- Optional Bluetooth keyboard
+- The swipe pad sends one key press per step of finger travel
+- Typing replaces the app shortcuts and keeps your pad in place
+- Pictures behind the pad: whole, fill or off
