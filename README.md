@@ -30,8 +30,10 @@ your own TV, a mouse pointer, a phone keyboard, casting and Art Mode management.
 - **TV controls** — two HDMI inputs under your own names, next input, source
   menu, playback keys, subtitles, sleep timer, info, guide, menu, tools,
   channels and colour keys
-- **Back, Home, Play/Pause**, and a volume slider (0–100, as the TV shows it)
-  with mute. The phone's volume keys work too while the app is open
+- **Phone volume buttons** — while the app is open, the phone's own volume
+  buttons change the TV's volume; hold one to keep going
+- **Volume slider** (0–100, as the TV shows it) with mute
+- **Back, Home, Play/Pause**
 - **Power** — tap toggles Art Mode, hold turns the TV off
 
 ### Apps

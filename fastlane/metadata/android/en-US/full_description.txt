@@ -4,7 +4,7 @@ A remote for Samsung Frame TVs (Tizen) that talks to the TV directly over your l
 <ul>
 <li>Swipe pad, mouse pointer, number pad and phone keyboard</li>
 <li>The apps on your TV, with the ones you pick on the remote</li>
-<li>Volume slider and phone volume keys</li>
+<li>Your phone's volume buttons control the TV's volume, as does an exact slider</li>
 <li>Inputs, playback keys, subtitles, sleep timer and more</li>
 <li>Tap Power for Art Mode, hold it to turn the TV off</li>
 <li>Cast photos, videos and music, and play YouTube links on the TV</li>

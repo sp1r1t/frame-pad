@@ -1,0 +1,8 @@
+First Frame Pad release.
+
+- Swipe pad, mouse pointer, number pad and phone keyboard
+- Your TV's apps with icons, pinned to the remote
+- The phone's volume buttons control the TV's volume
+- Art Mode: browse, upload and set up pictures
+- Cast photos, videos and music; play YouTube links
+- Inputs, playback keys, subtitles, sleep timer; hold Power to turn off
