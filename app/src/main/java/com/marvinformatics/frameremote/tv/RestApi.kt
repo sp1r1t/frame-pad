@@ -96,6 +96,13 @@ class RestApi {
         }.getOrDefault(AppLookup.Unknown)
     }
 
+    suspend fun closeApp(ip: String, appId: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val req = Request.Builder().url("http://$ip:8001/api/v2/applications/$appId").delete().build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        }.getOrDefault(false)
+    }
+
     /** Launch an app by Tizen id. Returns true when the TV acknowledged. */
     suspend fun launchApp(ip: String, appId: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {

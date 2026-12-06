@@ -50,7 +50,7 @@ private const val HOLD_OK_MS = 500L
  * down = repeat, tap = OK, touch and hold = long-press OK.
  */
 @Composable
-fun Touchpad(vm: TvViewModel, artwork: ImageBitmap?, artworkAlpha: Float, modifier: Modifier = Modifier) {
+fun Touchpad(vm: TvViewModel, art: PadArt?, modifier: Modifier = Modifier) {
     val view = LocalView.current
     val model by rememberUpdatedState(vm)
     fun buzz() = view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -60,8 +60,7 @@ fun Touchpad(vm: TvViewModel, artwork: ImageBitmap?, artworkAlpha: Float, modifi
     }
     PadSurface(
         icon = Icons.Filled.ControlCamera,
-        artwork = artwork,
-        artworkAlpha = artworkAlpha,
+        art = art,
         modifier = modifier
             .semantics {
                 contentDescription = "Touchpad. Swipe to move, tap for OK."
@@ -123,24 +122,27 @@ fun Touchpad(vm: TvViewModel, artwork: ImageBitmap?, artworkAlpha: Float, modifi
     )
 }
 
+/** The artwork behind a pad; [fill] crops it to cover the whole field. */
+class PadArt(val picture: ImageBitmap, val alpha: Float, val fill: Boolean)
+
 /** The pad's look: a rounded field with its mode icon and the artwork behind. */
 @Composable
-internal fun PadSurface(icon: ImageVector, artwork: ImageBitmap?, artworkAlpha: Float, modifier: Modifier) {
+internal fun PadSurface(icon: ImageVector, art: PadArt?, modifier: Modifier) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = modifier,
     ) {
         Box(Modifier.fillMaxSize()) {
-            artwork?.let {
+            art?.let {
                 Image(
-                    bitmap = it,
+                    bitmap = it.picture,
                     contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    alpha = artworkAlpha,
+                    contentScale = if (it.fill) ContentScale.Crop else ContentScale.Fit,
+                    alpha = it.alpha,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(12.dp),
+                        .padding(if (it.fill) 0.dp else 12.dp),
                 )
             }
             Icon(

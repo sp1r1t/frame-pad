@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.marvinformatics.frameremote.TvViewModel
 import com.marvinformatics.frameremote.UiState
+import com.marvinformatics.frameremote.data.PadPicture
 
 @Composable
 fun SettingsScreen(
@@ -72,7 +74,8 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(12.dp))
         Text(
-            "Everything stays on your LAN — the app talks straight to the TV, no cloud, no account.",
+            "The app talks straight to the TV, with no cloud and no account. " +
+                "Only playing a YouTube link goes through YouTube.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -149,6 +152,24 @@ fun SettingsScreen(
         ) { Text("Save") }
 
         if (state.config.isConfigured) {
+            Spacer(Modifier.height(24.dp))
+            HorizontalDivider()
+            Spacer(Modifier.height(12.dp))
+            Text("Picture behind the pad", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Shows the Frame's current artwork on the swipe and mouse pads.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PadPicture.entries.forEach { choice ->
+                    FilterChip(
+                        selected = state.config.padPicture == choice,
+                        onClick = { vm.setPadPicture(choice) },
+                        label = { Text(choice.label) },
+                    )
+                }
+            }
             Spacer(Modifier.height(24.dp))
             HorizontalDivider()
             Spacer(Modifier.height(12.dp))

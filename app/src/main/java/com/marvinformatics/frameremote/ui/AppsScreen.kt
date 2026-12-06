@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -40,6 +41,7 @@ import com.marvinformatics.frameremote.UiState
 @Composable
 fun AppsScreen(vm: TvViewModel, state: UiState, onClose: () -> Unit) {
     var newId by rememberSaveable { mutableStateOf("") }
+    val icons = rememberPhoneIcons()
     Column(
         Modifier
             .fillMaxSize()
@@ -87,6 +89,8 @@ fun AppsScreen(vm: TvViewModel, state: UiState, onClose: () -> Unit) {
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    AppIcon(app, icons.forApp(app), 36.dp)
+                    Spacer(Modifier.width(14.dp))
                     Text(app.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     IconButton(onClick = { vm.togglePin(app) }) {
                         Icon(

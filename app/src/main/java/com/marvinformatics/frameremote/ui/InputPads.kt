@@ -2,6 +2,7 @@ package com.marvinformatics.frameremote.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -42,7 +44,7 @@ import com.marvinformatics.frameremote.TvInput
 import com.marvinformatics.frameremote.TvViewModel
 
 /** What occupies the middle of the remote. */
-enum class PadMode { Touch, Pointer, Numbers, Keyboard }
+enum class PadMode { Touch, Pointer, Numbers, Keyboard, Keys }
 
 @Composable
 fun PadModeRow(mode: PadMode, textFieldOpen: Boolean, onSelect: (PadMode) -> Unit) {
@@ -54,8 +56,9 @@ fun PadModeRow(mode: PadMode, textFieldOpen: Boolean, onSelect: (PadMode) -> Uni
                 onClick = { onSelect(target) },
                 modifier = Modifier
                     .weight(1f)
-                    .height(44.dp),
-                shape = RoundedCornerShape(14.dp),
+                    .height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(0.dp),
                 colors = when {
                     highlight -> ButtonDefaults.buttonColors()
                     selected -> ButtonDefaults.filledTonalButtonColors()
@@ -65,7 +68,7 @@ fun PadModeRow(mode: PadMode, textFieldOpen: Boolean, onSelect: (PadMode) -> Uni
                     )
                 },
             ) {
-                Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
+                Icon(icon, contentDescription = label, modifier = Modifier.size(32.dp))
             }
         }
         ModeButton(PadMode.Touch, Icons.Filled.TouchApp, "Swipe pad")
@@ -77,6 +80,7 @@ fun PadModeRow(mode: PadMode, textFieldOpen: Boolean, onSelect: (PadMode) -> Uni
             if (textFieldOpen) "Keyboard, the TV is waiting for text" else "Keyboard",
             highlight = textFieldOpen && mode != PadMode.Keyboard,
         )
+        ModeButton(PadMode.Keys, Icons.Filled.SettingsRemote, "Inputs and more keys")
     }
 }
 

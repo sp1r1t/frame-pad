@@ -1,6 +1,9 @@
 package com.marvinformatics.frameremote
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import androidx.core.content.IntentCompat
 import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -21,12 +24,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.marvinformatics.frameremote.ui.AppsScreen
+import com.marvinformatics.frameremote.ui.ArtScreen
+import com.marvinformatics.frameremote.ui.CastScreen
+import com.marvinformatics.frameremote.ui.ShareDialog
 import com.marvinformatics.frameremote.ui.DiagnosticsScreen
 import com.marvinformatics.frameremote.ui.FrameRemoteTheme
 import com.marvinformatics.frameremote.ui.RemoteScreen
 import com.marvinformatics.frameremote.ui.SettingsScreen
 
-private enum class Screen { Remote, Apps, Settings, Diagnostics }
+private enum class Screen { Remote, Apps, Art, Cast, Settings, Diagnostics }
 
 class MainActivity : ComponentActivity() {
 
@@ -34,6 +40,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A recreated activity still carries the intent it was started with.
+        if (savedInstanceState == null) receive(intent)
         setContent {
             FrameRemoteTheme {
                 Surface(
@@ -45,6 +53,24 @@ class MainActivity : ComponentActivity() {
                     App(vm)
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        receive(intent)
+    }
+
+    private fun receive(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_SEND) return
+        val mime = intent.type ?: return
+        val uri = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+        if (uri != null && uri.scheme == "content") {
+            vm.share(Shared.Media(uri, mime))
+        } else {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            val url = Regex("https?://\\S+").find(text)?.value
+            if (url != null) vm.share(Shared.Link(url))
         }
     }
 
@@ -92,7 +118,7 @@ private fun App(vm: TvViewModel) {
     val backGoesSomewhere = when (screen) {
         Screen.Diagnostics -> true
         Screen.Settings -> state.config.isConfigured
-        Screen.Apps -> true
+        Screen.Apps, Screen.Art, Screen.Cast -> true
         Screen.Remote -> false
     }
     BackHandler(enabled = backGoesSomewhere) {
@@ -108,6 +134,12 @@ private fun App(vm: TvViewModel) {
 
     if (!state.loaded) return
 
+    state.shared?.let { item ->
+        if (state.config.isConfigured) {
+            ShareDialog(vm, item, onCast = { screen = Screen.Cast }, onArt = { screen = Screen.Art })
+        }
+    }
+
     when {
         screen == Screen.Diagnostics ->
             DiagnosticsScreen(vm, state, onClose = { screen = Screen.Settings })
@@ -118,6 +150,10 @@ private fun App(vm: TvViewModel) {
                 onClose = { screen = Screen.Remote },
                 onOpenDiagnostics = { screen = Screen.Diagnostics },
             )
+        screen == Screen.Art ->
+            ArtScreen(vm, state, onClose = { screen = Screen.Remote })
+        screen == Screen.Cast ->
+            CastScreen(vm, onClose = { screen = Screen.Remote })
         screen == Screen.Apps ->
             AppsScreen(vm, state, onClose = { screen = Screen.Remote })
         else ->
@@ -126,6 +162,8 @@ private fun App(vm: TvViewModel) {
                 state,
                 onOpenSettings = { screen = Screen.Settings },
                 onOpenApps = { screen = Screen.Apps },
+                onOpenArt = { screen = Screen.Art },
+                onOpenCast = { screen = Screen.Cast },
             )
     }
 }

@@ -1,12 +1,12 @@
 package com.marvinformatics.frameremote
 
 import android.app.Application
-import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.marvinformatics.frameremote.data.AppShelf
+import com.marvinformatics.frameremote.data.PadPicture
 import com.marvinformatics.frameremote.data.SettingsRepository
 import com.marvinformatics.frameremote.data.TvApp
 import com.marvinformatics.frameremote.tv.AppLookup
@@ -14,7 +14,9 @@ import com.marvinformatics.frameremote.data.TvConfig
 import com.marvinformatics.frameremote.tv.DiscoveredTv
 import com.marvinformatics.frameremote.tv.WifiNet
 import com.marvinformatics.frameremote.tv.WsProbe
-import com.marvinformatics.frameremote.tv.ArtSocket
+import com.marvinformatics.frameremote.tv.ArtTarget
+import com.marvinformatics.frameremote.art.ArtController
+import com.marvinformatics.frameremote.cast.CastController
 import com.marvinformatics.frameremote.tv.RemoteSocket
 import com.marvinformatics.frameremote.tv.RestApi
 import com.marvinformatics.frameremote.tv.Ssdp
@@ -29,6 +31,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -41,6 +45,12 @@ data class TvInput(
     /** Counts fields, so the phone's field can start over for each one. */
     val session: Int = 0,
 )
+
+/** Something another app handed to this one, waiting for the user's choice. */
+sealed interface Shared {
+    data class Link(val url: String) : Shared
+    data class Media(val uri: Uri, val mime: String) : Shared
+}
 
 data class DiagReport(
     val wifi: Boolean,
@@ -93,6 +103,7 @@ data class UiState(
     val diag: DiagReport? = null,
     val diagRunning: Boolean = false,
     val toast: String? = null,
+    val shared: Shared? = null,
 )
 
 class TvViewModel(app: Application) : AndroidViewModel(app) {
@@ -102,6 +113,8 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         const val CLIENT_NAME_BASE = "FrameRemoteAndroid"
         /** Unanswered polls in a row before the TV counts as not found. */
         const val MISSES_TO_GIVE_UP = 3
+        const val POWER_HOLD_MS = 3000L
+        const val INPUT_STEP_MS = 2000L
 
         // 5 hex chars keep the full name's length a multiple of 3, so its
         // base64 form needs no padding — the exact shape verified on the TV.
@@ -167,14 +180,20 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun requestAppList() = socket.requestInstalledApps()
 
-    private val artSocket = ArtSocket(
-        onArtMode = { on -> _state.update { it.copy(artMode = on) } },
-        onArtwork = { _, jpeg ->
-            BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap()?.let { art ->
-                _state.update { it.copy(artwork = art) }
-            }
+    val art = ArtController(
+        context = app,
+        scope = viewModelScope,
+        target = {
+            _state.value.config.takeIf { it.ip.isNotBlank() && it.clientName.isNotBlank() }
+                ?.let { ArtTarget(it.ip, it.token, it.clientName) }
         },
+        onArtMode = { on -> _state.update { it.copy(artMode = on) } },
+        onArtwork = { picture -> _state.update { it.copy(artwork = picture) } },
+        artModeOn = { _state.value.artMode == true },
+        toast = ::toast,
     )
+
+    val cast = CastController(app, viewModelScope, upnp) { _state.value.config.ip.takeIf { it.isNotBlank() } }
 
     private val volumeRequests = MutableSharedFlow<Int>(extraBufferCapacity = 64)
     private var pollJob: Job? = null
@@ -209,12 +228,15 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 val previous = _state.value.config
                 _state.update { it.copy(config = cfg, loaded = true) }
-                if (cfg.ip != previous.ip) startSearching()
+                if (cfg.ip != previous.ip) {
+                    startSearching()
+                    art.reset()
+                }
                 if (cfg.ip.isNotBlank() &&
                     (cfg.ip != previous.ip || cfg.token != previous.token || cfg.clientName != previous.clientName)
                 ) {
                     socket.disconnect()
-                    artSocket.disconnect()
+                    art.disconnect()
                     connectSocket()
                 }
             }
@@ -251,7 +273,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         pollJob?.cancel()
         pollJob = null
         socket.disconnect()
-        artSocket.disconnect()
+        art.disconnect()
         wifiNet.unbindProcess()
     }
 
@@ -281,12 +303,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             settings.saveMac(info.wifiMac)
         }
         if (info != null) {
-            val cfg = _state.value.config
-            if (cfg.clientName.isNotBlank()) {
-                artSocket.ensureConnected(ip, cfg.token, cfg.clientName)
-                artSocket.requestArtMode()
-                artSocket.requestArtwork()
-            }
+            art.poll()
             // Once per run, so apps installed since the last run show up.
             if (autoScannedIp != ip) {
                 autoScannedIp = ip
@@ -356,9 +373,9 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // The toggle takes a moment; re-read state so the button label follows.
             delay(1500)
-            artSocket.requestArtMode()
+            art.poll()
             delay(2000)
-            artSocket.requestArtMode()
+            art.poll()
         }
     }
 
@@ -441,6 +458,61 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     fun endText() {
         connectSocket()
         socket.endText()
+    }
+
+    /** Holding Power is what turns a Frame fully off; a tap only toggles Art Mode. */
+    fun powerOff() {
+        viewModelScope.launch {
+            toast("Turning the TV off…")
+            // The hold only counts from when the press reaches the TV.
+            connectSocket()
+            withTimeoutOrNull(4000) { _state.first { it.socketState == RemoteSocket.State.CONNECTED } }
+                ?: return@launch toast("The TV did not answer")
+            holdKey("KEY_POWER", down = true)
+            try {
+                delay(POWER_HOLD_MS)
+            } finally {
+                holdKey("KEY_POWER", down = false)
+            }
+        }
+    }
+
+    private var inputJob: Job? = null
+
+    /**
+     * The TV ignores direct HDMI keys but its generic HDMI key steps through
+     * the inputs, so reach port [number] by stepping from the home screen.
+     */
+    fun goToInput(number: Int) {
+        inputJob?.cancel()
+        inputJob = viewModelScope.launch {
+            sendKey("KEY_HOME")
+            repeat(number) {
+                delay(INPUT_STEP_MS)
+                sendKey("KEY_HDMI")
+            }
+        }
+    }
+
+    fun renameInput(number: Int, name: String) {
+        viewModelScope.launch { settings.saveInputName(number, name) }
+    }
+
+    fun setPadPicture(choice: PadPicture) {
+        viewModelScope.launch { settings.savePadPicture(choice) }
+    }
+
+    // ---- Sharing --------------------------------------------------------
+
+    fun share(item: Shared?) {
+        _state.update { it.copy(shared = item) }
+    }
+
+    fun closeApp(app: TvApp) {
+        viewModelScope.launch {
+            val ip = _state.value.config.ip.takeIf { it.isNotBlank() } ?: return@launch
+            toast(if (rest.closeApp(ip, app.id)) "Closed ${app.name}" else "Could not close ${app.name}")
+        }
     }
 
     // ---- Apps -----------------------------------------------------------
@@ -558,7 +630,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             settings.clearToken()
             delay(150) // let the config collector observe the changes
             socket.disconnect()
-            artSocket.disconnect()
+            art.disconnect()
             _state.update { it.copy(pairingRefused = false) }
             connectSocket()
             toast("Look at the TV — accept the Allow prompt")
@@ -625,6 +697,6 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         socket.disconnect()
-        artSocket.disconnect()
+        art.disconnect()
     }
 }

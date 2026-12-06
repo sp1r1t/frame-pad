@@ -28,17 +28,21 @@ class Upnp {
     private val xml = "text/xml; charset=\"utf-8\"".toMediaType()
 
     private suspend fun soap(ip: String, action: String, args: String): String? =
+        soap(ip, "RenderingControl", "RenderingControl1", action, "<InstanceID>0</InstanceID><Channel>Master</Channel>$args")
+
+    /** One SOAP call to a service of the TV's media renderer. */
+    suspend fun soap(ip: String, service: String, control: String, action: String, args: String): String? =
         withContext(Dispatchers.IO) {
             runCatching {
                 val body = """
                     <?xml version="1.0" encoding="utf-8"?>
                     <s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
-                    <s:Body><u:$action xmlns:u="urn:schemas-upnp-org:service:RenderingControl:1"><InstanceID>0</InstanceID><Channel>Master</Channel>$args</u:$action></s:Body>
+                    <s:Body><u:$action xmlns:u="urn:schemas-upnp-org:service:$service:1">$args</u:$action></s:Body>
                     </s:Envelope>
                 """.trimIndent()
                 val req = Request.Builder()
-                    .url("http://$ip:9197/upnp/control/RenderingControl1")
-                    .header("SOAPACTION", "\"urn:schemas-upnp-org:service:RenderingControl:1#$action\"")
+                    .url("http://$ip:9197/upnp/control/$control")
+                    .header("SOAPACTION", "\"urn:schemas-upnp-org:service:$service:1#$action\"")
                     .post(body.toRequestBody(xml))
                     .build()
                 client.newCall(req).execute().use { resp ->

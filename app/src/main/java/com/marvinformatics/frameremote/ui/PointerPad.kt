@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalView
@@ -42,7 +41,7 @@ private val ScrollStep = 36.dp
  * so scrolling is sent as arrow keys.
  */
 @Composable
-fun PointerPad(vm: TvViewModel, artwork: ImageBitmap?, artworkAlpha: Float, modifier: Modifier = Modifier) {
+fun PointerPad(vm: TvViewModel, art: PadArt?, modifier: Modifier = Modifier) {
     val view = LocalView.current
     val model by rememberUpdatedState(vm)
     fun click() {
@@ -51,8 +50,7 @@ fun PointerPad(vm: TvViewModel, artwork: ImageBitmap?, artworkAlpha: Float, modi
     }
     PadSurface(
         icon = Icons.Filled.Mouse,
-        artwork = artwork,
-        artworkAlpha = artworkAlpha,
+        art = art,
         modifier = modifier
             .semantics {
                 contentDescription = "Mouse pad. Drag to move the pointer, tap to click."

@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
+/** How the artwork on the TV appears behind the pad. */
+enum class PadPicture(val label: String) { Fit("Whole picture"), Fill("Fill the pad"), Off("Off") }
+
 /** Everything the app knows about the paired TV. All persisted, nothing hardcoded. */
 data class TvConfig(
     val ip: String = "",
@@ -22,6 +25,9 @@ data class TvConfig(
      * silently forever — a fresh name is the only way to be prompted again).
      */
     val clientName: String = "",
+    /** What is plugged into HDMI 1, 2, …, as the user calls it. */
+    val inputNames: List<String> = listOf("HDMI 1", "HDMI 2"),
+    val padPicture: PadPicture = PadPicture.Fit,
 ) {
     val isConfigured: Boolean get() = ip.isNotBlank()
 }
@@ -44,6 +50,9 @@ class SettingsRepository(private val context: Context) {
         val CLIENT_NAME = stringPreferencesKey("client_name")
         val APPS = stringPreferencesKey("tv_apps")
         val PINNED = stringPreferencesKey("pinned_apps")
+        val PAD_PICTURE = stringPreferencesKey("pad_picture")
+        val INPUT_1 = stringPreferencesKey("input_1_name")
+        val INPUT_2 = stringPreferencesKey("input_2_name")
     }
 
     val config: Flow<TvConfig> = context.dataStore.data.map { p ->
@@ -53,6 +62,8 @@ class SettingsRepository(private val context: Context) {
             token = p[Keys.TOKEN] ?: "",
             name = p[Keys.NAME] ?: "",
             clientName = p[Keys.CLIENT_NAME] ?: "",
+            padPicture = PadPicture.entries.firstOrNull { it.name == p[Keys.PAD_PICTURE] } ?: PadPicture.Fit,
+            inputNames = listOf(Keys.INPUT_1, Keys.INPUT_2).mapIndexed { i, key -> p[key] ?: "HDMI ${i + 1}" },
         )
     }
 
@@ -94,6 +105,16 @@ class SettingsRepository(private val context: Context) {
                 p.remove(Keys.PINNED)
             }
         }
+    }
+
+    /** [number] is the HDMI port, 1 or 2; a blank name restores the default. */
+    suspend fun saveInputName(number: Int, name: String) {
+        val key = if (number == 1) Keys.INPUT_1 else Keys.INPUT_2
+        context.dataStore.edit { if (name.isBlank()) it.remove(key) else it[key] = name.trim() }
+    }
+
+    suspend fun savePadPicture(choice: PadPicture) {
+        context.dataStore.edit { it[Keys.PAD_PICTURE] = choice.name }
     }
 
     suspend fun saveMac(mac: String) {
