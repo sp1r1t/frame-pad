@@ -71,6 +71,17 @@ Known limits on the tested TV:
 - Wake-on-LAN after a full power-off is untested. Enable **Power On with
   Mobile** / **Network Standby** on the TV
 
+## Install
+
+Download the APK from the
+[latest release](https://github.com/sp1r1t/frame-pad/releases/latest) on your
+phone and open it (Android 8.0 or newer). For automatic updates, add
+`https://github.com/sp1r1t/frame-pad` to
+[Obtainium](https://github.com/ImranR98/Obtainium).
+
+Releases are signed with the certificate whose SHA-256 is
+`00fd3f94bf5f087b979b8772100ff5d5cfc87c1ead9be21a81e97e81ea77699a`.
+
 ## First run
 
 1. Connect the phone to the same network as the TV and turn the TV on.
@@ -84,14 +95,16 @@ Manager → Device Connect Manager → Access Notification* to *First Time Only*
 
 ## Building
 
-Needs JDK 17 and the Android SDK (Android 8.0 or newer on the phone).
+Needs JDK 17 and the Android SDK.
 
 ```
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
 The APK lands in `app/build/outputs/apk/debug/`. The application ID is
-`at.jinn.frameremote`, so it installs next to the original Frame Remote.
+`at.jinn.frameremote`, so it installs next to the original Frame Remote. A
+build of your own is signed differently from the releases, so uninstall one
+before installing the other.
 
 The GitHub workflow is inherited from upstream: a `v*` tag builds a release APK,
 signed if the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and
