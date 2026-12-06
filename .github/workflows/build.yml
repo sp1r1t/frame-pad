@@ -56,17 +56,17 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME}"
           case "$VERSION" in v*) ;; *) VERSION="dev-${GITHUB_SHA::7}" ;; esac
-          cp app/build/outputs/apk/release/app-release*.apk "frame-remote-${VERSION}.apk"
-          ls -la frame-remote-*.apk
+          cp app/build/outputs/apk/release/app-release*.apk "frame-pad-${VERSION}.apk"
+          ls -la frame-pad-*.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: frame-remote-apk
-          path: frame-remote-*.apk
+          name: frame-pad-apk
+          path: frame-pad-*.apk
 
       - name: Attach APK to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: frame-remote-*.apk
+          files: frame-pad-*.apk
           body_path: ${{ env.CHANGELOG }}

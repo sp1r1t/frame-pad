@@ -186,7 +186,7 @@ private fun HeaderBar(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = state.config.name.ifBlank { "Frame Remote" },
+            text = state.config.name.ifBlank { "Frame Pad" },
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
