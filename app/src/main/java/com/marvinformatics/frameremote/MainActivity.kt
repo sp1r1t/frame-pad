@@ -2,6 +2,7 @@ package com.marvinformatics.frameremote
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.core.content.IntentCompat
 import android.view.KeyEvent
@@ -31,12 +32,16 @@ import com.marvinformatics.frameremote.ui.DiagnosticsScreen
 import com.marvinformatics.frameremote.ui.FrameRemoteTheme
 import com.marvinformatics.frameremote.ui.RemoteScreen
 import com.marvinformatics.frameremote.ui.SettingsScreen
+import com.marvinformatics.frameremote.bluetooth.BluetoothMouse
 
 private enum class Screen { Remote, Apps, Art, Cast, Settings, Diagnostics }
 
 class MainActivity : ComponentActivity() {
 
     private val vm: TvViewModel by viewModels()
+    private val mouse by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) BluetoothMouse(this) else null
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,7 +55,7 @@ class MainActivity : ComponentActivity() {
                         .safeDrawingPadding(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
-                    App(vm)
+                    App(vm, mouse)
                 }
             }
         }
@@ -92,6 +97,16 @@ class MainActivity : ComponentActivity() {
     private fun isVolumeKey(keyCode: Int) =
         keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
 
+    override fun onStart() {
+        super.onStart()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) mouse?.onStart()
+    }
+
+    override fun onStop() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) mouse?.onStop()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         vm.onResume()
@@ -104,7 +119,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun App(vm: TvViewModel) {
+private fun App(vm: TvViewModel, mouse: BluetoothMouse?) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Survives rotation/config change/process-death restore.
@@ -160,6 +175,7 @@ private fun App(vm: TvViewModel) {
             RemoteScreen(
                 vm,
                 state,
+                mouse,
                 onOpenSettings = { screen = Screen.Settings },
                 onOpenApps = { screen = Screen.Apps },
                 onOpenArt = { screen = Screen.Art },

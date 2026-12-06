@@ -1,5 +1,6 @@
 package com.marvinformatics.frameremote.ui
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,7 +41,7 @@ import com.marvinformatics.frameremote.UiState
 import com.marvinformatics.frameremote.data.PadPicture
 
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     vm: TvViewModel,
     state: UiState,
     onClose: () -> Unit,

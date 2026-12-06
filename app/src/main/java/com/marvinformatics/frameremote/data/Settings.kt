@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
 /** How the artwork on the TV appears behind the pad. */
-enum class PadPicture(val label: String) { Fit("Whole picture"), Fill("Fill the pad"), Off("Off") }
+enum class PadPicture(val label: String) { Fill("Fill the pad"), Fit("Whole picture"), Off("Off") }
 
 /** Everything the app knows about the paired TV. All persisted, nothing hardcoded. */
 data class TvConfig(
@@ -27,7 +27,7 @@ data class TvConfig(
     val clientName: String = "",
     /** What is plugged into HDMI 1, 2, …, as the user calls it. */
     val inputNames: List<String> = listOf("HDMI 1", "HDMI 2"),
-    val padPicture: PadPicture = PadPicture.Fit,
+    val padPicture: PadPicture = PadPicture.Fill,
 ) {
     val isConfigured: Boolean get() = ip.isNotBlank()
 }
@@ -62,7 +62,7 @@ class SettingsRepository(private val context: Context) {
             token = p[Keys.TOKEN] ?: "",
             name = p[Keys.NAME] ?: "",
             clientName = p[Keys.CLIENT_NAME] ?: "",
-            padPicture = PadPicture.entries.firstOrNull { it.name == p[Keys.PAD_PICTURE] } ?: PadPicture.Fit,
+            padPicture = PadPicture.entries.firstOrNull { it.name == p[Keys.PAD_PICTURE] } ?: PadPicture.Fill,
             inputNames = listOf(Keys.INPUT_1, Keys.INPUT_2).mapIndexed { i, key -> p[key] ?: "HDMI ${i + 1}" },
         )
     }

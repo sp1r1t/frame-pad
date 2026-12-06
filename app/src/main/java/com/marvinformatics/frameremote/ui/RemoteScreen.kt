@@ -1,5 +1,6 @@
 package com.marvinformatics.frameremote.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -12,6 +13,7 @@ import androidx.compose.material.icons.filled.Cast
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -74,6 +76,8 @@ import com.marvinformatics.frameremote.UiState
 import com.marvinformatics.frameremote.VolumeControl
 import com.marvinformatics.frameremote.data.PadPicture
 import com.marvinformatics.frameremote.data.TvApp
+import com.marvinformatics.frameremote.bluetooth.BluetoothMouse
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private val PadHeight = 320.dp
 private val AppGap = 8.dp
@@ -81,9 +85,10 @@ private val PowerGap = 24.dp
 private const val APPS_PER_ROW = 3
 
 @Composable
-fun RemoteScreen(
+internal fun RemoteScreen(
     vm: TvViewModel,
     state: UiState,
+    mouse: BluetoothMouse?,
     onOpenSettings: () -> Unit,
     onOpenApps: () -> Unit,
     onOpenArt: () -> Unit,
@@ -95,14 +100,21 @@ fun RemoteScreen(
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         var pad by rememberSaveable { mutableStateOf(PadMode.Touch) }
-        BackHandler(enabled = pad != PadMode.Touch) { pad = PadMode.Touch }
-        // While typing, the phone's keyboard takes half the screen: only the
-        // text field and the pad stay.
-        val typing = pad == PadMode.Keyboard
+        var typing by rememberSaveable { mutableStateOf(false) }
+        var showBluetooth by rememberSaveable { mutableStateOf(false) }
+        val keyboard = LocalSoftwareKeyboardController.current
+        fun closeKeyboard() {
+            keyboard?.hide()
+            typing = false
+        }
+        BackHandler(enabled = typing || pad != PadMode.Touch) {
+            if (typing) closeKeyboard() else pad = PadMode.Touch
+        }
 
         // Follow the TV between swipe and pointer screens, without overriding
         // a mode the user chose for numbers or typing.
         LaunchedEffect(state.tvPointer) {
+            if (typing) return@LaunchedEffect
             if (state.tvPointer && pad == PadMode.Touch) pad = PadMode.Pointer
             else if (!state.tvPointer && pad == PadMode.Pointer) pad = PadMode.Touch
         }
@@ -111,7 +123,10 @@ fun RemoteScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        if (!typing && pad != PadMode.Keys) {
+        TvTextField(vm, state.tvInput, visible = typing, onDone = ::closeKeyboard)
+        if (typing) {
+            Spacer(Modifier.height(8.dp))
+        } else if (pad != PadMode.Keys) {
             AppLaunchRow(vm, state, onOpenApps)
             Spacer(Modifier.height(12.dp))
             // Below the apps, so they do not jump when the TV answers.
@@ -121,16 +136,20 @@ fun RemoteScreen(
             }
         }
 
-        // The pad sits low, within thumb reach, and stays moderately sized.
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Bottom) {
-            PadModeRow(pad, textFieldOpen = state.tvInput.open) { pad = it }
+        // Keep the pad below the editor as the phone keyboard resizes the screen.
+        Column(
+            Modifier.weight(1f),
+            verticalArrangement = if (typing) Arrangement.Top else Arrangement.Bottom,
+        ) {
+            PadModeRow(
+                pad,
+                typing = typing,
+                textFieldOpen = state.tvInput.open,
+                onToggleKeyboard = { if (typing) closeKeyboard() else typing = true },
+                onSelect = { pad = it },
+            )
 
-            Spacer(Modifier.height(12.dp))
-
-            if (typing) {
-                TvTextField(vm, state.tvInput)
-                Spacer(Modifier.height(12.dp))
-            }
+            Spacer(Modifier.height(if (typing) 8.dp else 12.dp))
 
             val padModifier = Modifier
                 .weight(1f, fill = false)
@@ -144,7 +163,34 @@ fun RemoteScreen(
             when (pad) {
                 PadMode.Numbers -> NumberPad(vm, padModifier)
                 PadMode.Keys -> RemoteKeys(vm, state.config.inputNames, padModifier)
-                PadMode.Pointer -> PointerPad(vm, art, padModifier)
+                PadMode.Pointer -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && mouse != null) {
+                        val bluetooth by mouse.state.collectAsStateWithLifecycle()
+                        // Tapping the chip sends the pad to the TV even while a Bluetooth
+                        // device is connected; a new connection takes the pad back.
+                        var tvChosen by rememberSaveable { mutableStateOf(false) }
+                        LaunchedEffect(bluetooth.connected, bluetooth.selected) { tvChosen = false }
+                        val useBluetooth = bluetooth.connected && !tvChosen
+                        PointerPad(
+                            vm, art, padModifier,
+                            bluetooth = useBluetooth,
+                            onMove = if (useBluetooth) mouse::move else vm::movePointer,
+                            onClick = if (useBluetooth) mouse::click else vm::click,
+                            onRightClick = if (useBluetooth) mouse::rightClick else null,
+                            onWheel = if (useBluetooth && bluetooth.hasWheel) mouse::scroll else null,
+                            badge = {
+                                PointerTargetChip(
+                                    bluetooth, useBluetooth,
+                                    onToggle = { tvChosen = !tvChosen },
+                                    onOpenDevices = { showBluetooth = true },
+                                )
+                            },
+                        )
+                        if (showBluetooth) BluetoothSheet(mouse, onDismiss = { showBluetooth = false })
+                    } else {
+                        PointerPad(vm, art, padModifier)
+                    }
+                }
                 else -> Touchpad(vm, art, padModifier)
             }
         }

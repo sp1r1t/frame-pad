@@ -1,5 +1,6 @@
 package com.marvinformatics.frameremote.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.TouchApp
@@ -22,6 +24,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,9 +34,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -44,25 +52,36 @@ import com.marvinformatics.frameremote.TvInput
 import com.marvinformatics.frameremote.TvViewModel
 
 /** What occupies the middle of the remote. */
-enum class PadMode { Touch, Pointer, Numbers, Keyboard, Keys }
+enum class PadMode { Touch, Pointer, Numbers, Keys }
 
 @Composable
-fun PadModeRow(mode: PadMode, textFieldOpen: Boolean, onSelect: (PadMode) -> Unit) {
+fun PadModeRow(
+    mode: PadMode,
+    typing: Boolean,
+    textFieldOpen: Boolean,
+    onToggleKeyboard: () -> Unit,
+    onSelect: (PadMode) -> Unit,
+) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         @Composable
-        fun ModeButton(target: PadMode, icon: ImageVector, label: String, highlight: Boolean = false) {
-            val selected = mode == target
+        fun ModeButton(
+            icon: ImageVector,
+            label: String,
+            active: Boolean,
+            onClick: () -> Unit,
+        ) {
             FilledTonalButton(
-                onClick = { onSelect(target) },
+                onClick = onClick,
                 modifier = Modifier
                     .weight(1f)
-                    .height(56.dp),
+                    .height(56.dp)
+                    .semantics { selected = active },
                 shape = RoundedCornerShape(16.dp),
                 contentPadding = PaddingValues(0.dp),
-                colors = when {
-                    highlight -> ButtonDefaults.buttonColors()
-                    selected -> ButtonDefaults.filledTonalButtonColors()
-                    else -> ButtonDefaults.filledTonalButtonColors(
+                colors = if (active) {
+                    ButtonDefaults.filledTonalButtonColors()
+                } else {
+                    ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.surface,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -71,16 +90,36 @@ fun PadModeRow(mode: PadMode, textFieldOpen: Boolean, onSelect: (PadMode) -> Uni
                 Icon(icon, contentDescription = label, modifier = Modifier.size(32.dp))
             }
         }
-        ModeButton(PadMode.Touch, Icons.Filled.TouchApp, "Swipe pad")
-        ModeButton(PadMode.Pointer, Icons.Filled.Mouse, "Mouse pointer")
-        ModeButton(PadMode.Numbers, Icons.Filled.Dialpad, "Number pad")
-        ModeButton(
-            PadMode.Keyboard,
-            Icons.Filled.Keyboard,
-            if (textFieldOpen) "Keyboard, the TV is waiting for text" else "Keyboard",
-            highlight = textFieldOpen && mode != PadMode.Keyboard,
-        )
-        ModeButton(PadMode.Keys, Icons.Filled.SettingsRemote, "Inputs and more keys")
+        ModeButton(Icons.Filled.TouchApp, "Directional pad", mode == PadMode.Touch) { onSelect(PadMode.Touch) }
+        ModeButton(Icons.Filled.Mouse, "Mouse pointer", mode == PadMode.Pointer) { onSelect(PadMode.Pointer) }
+        ModeButton(Icons.Filled.Dialpad, "Number pad", mode == PadMode.Numbers) { onSelect(PadMode.Numbers) }
+        ModeButton(Icons.Filled.SettingsRemote, "Inputs and more keys", mode == PadMode.Keys) { onSelect(PadMode.Keys) }
+        val colors = MaterialTheme.colorScheme
+        val keyboardAccent = typing || textFieldOpen
+        OutlinedButton(
+            onClick = onToggleKeyboard,
+            modifier = Modifier.weight(1f).height(56.dp).semantics { selected = typing },
+            shape = RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(0.dp),
+            border = BorderStroke(
+                if (keyboardAccent) 2.dp else 1.dp,
+                if (keyboardAccent) colors.primary else colors.outline,
+            ),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = if (typing) colors.primary.copy(alpha = 0.16f) else Color.Transparent,
+                contentColor = if (keyboardAccent) colors.primary else colors.onSurfaceVariant,
+            ),
+        ) {
+            Icon(
+                if (typing) Icons.Filled.KeyboardHide else Icons.Filled.Keyboard,
+                contentDescription = when {
+                    typing -> "Hide keyboard"
+                    textFieldOpen -> "Show keyboard, the TV is waiting for text"
+                    else -> "Show keyboard"
+                },
+                modifier = Modifier.size(32.dp),
+            )
+        }
     }
 }
 
@@ -122,13 +161,15 @@ fun NumberPad(vm: TvViewModel, modifier: Modifier = Modifier) {
  * so deleting and the phone keyboard's corrections arrive as they look here.
  */
 @Composable
-fun TvTextField(vm: TvViewModel, input: TvInput) {
+fun TvTextField(vm: TvViewModel, input: TvInput, visible: Boolean, onDone: () -> Unit) {
     var value by remember(input.session) { mutableStateOf(TextFieldValue()) }
     var typed by remember(input.session) { mutableStateOf(false) }
     // Until the user types, mirror what the TV's field already holds.
     LaunchedEffect(input.session, input.text) {
         if (!typed) value = TextFieldValue(input.text, TextRange(input.text.length))
     }
+    if (!visible) return
+
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Column {
@@ -145,18 +186,20 @@ fun TvTextField(vm: TvViewModel, input: TvInput) {
             label = { Text("Text for the TV") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { vm.endText() }),
+            keyboardActions = KeyboardActions(onDone = {
+                vm.endText()
+                onDone()
+            }),
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focus),
         )
-        if (!input.open) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Select a text field on the TV, then type.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Select a text field on the TV, then type.",
+            modifier = if (input.open) Modifier.alpha(0f).clearAndSetSemantics { } else Modifier,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

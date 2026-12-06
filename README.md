@@ -18,12 +18,16 @@ your own TV, a mouse pointer, a phone keyboard, casting and Art Mode management.
 ## Features
 
 ### Remote
-- **Swipe pad** — swipe for one arrow step, swipe and keep the finger down to
-  repeat, tap for OK, touch and hold for a long OK. The Frame's current artwork
-  can show behind it (whole picture, filling the pad, or off)
-- **Mouse pointer** — drag to move, tap to click, drag two fingers to scroll
-  (sent as arrow keys). The app switches to it when the TV reports a pointer
-  screen, such as in the browser
+- **Swipe pad** — drag for one arrow press per step of finger travel, tap for
+  OK, or touch and hold for a long OK. The Frame's current artwork
+  fills the pad by default. You can also show the whole picture or turn it off
+- **Mouse pointer** — drag to move, tap to click, two-finger tap for a right
+  click. Over Wi-Fi it controls the TV, with arrow keys for two-finger scrolling.
+  On Android 9 or newer the phone can also act as a **Bluetooth mouse** (and
+  optionally keyboard) for another device, such as a Raspberry Pi, with wheel
+  scrolling. The chip in the pad's corner shows what you are controlling: tap it
+  to switch between the Bluetooth device and the TV, hold it to connect to a
+  paired device or pair a new one. Keep Frame Pad open while using Bluetooth
 - **Number pad** — digits, dash and OK
 - **Keyboard** — type on the phone into the text field selected on the TV; the
   keyboard button lights up when the TV reports an open field
@@ -119,6 +123,7 @@ signed if the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and
 | App status, launch, close | `http://tv:8001/api/v2/applications/<appId>` |
 | App discovery | WS `ed.installedApp.get`, plus a status request for every ID in `res/raw/tizen_app_ids.txt` |
 | Keys, mouse, text input | `wss://tv:8002/api/v2/channels/samsung.remote.control` |
+| Bluetooth mouse, wheel and keyboard | Bluetooth Classic HID after pairing |
 | Art Mode and pictures | `wss://tv:8002/api/v2/channels/com.samsung.art-app`; pictures travel over a short-lived TCP socket |
 | Volume, mute | UPnP `RenderingControl`, port 9197 |
 | Casting | UPnP `AVTransport`, port 9197; phone files are served by a one-file web server on the phone |
