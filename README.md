@@ -153,5 +153,5 @@ identify their apps, and are not covered by this repository's license.
 
 ## License
 
-[MIT](LICENSE), © Marvin Froeder and the Frame Pad contributors. App logos are
-excluded.
+[MIT](LICENSE), © 2026 Marvin Froeder (original Frame Remote) and Julian Konrath
+(Frame Pad). App logos are excluded.
