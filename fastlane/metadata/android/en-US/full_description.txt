@@ -1,15 +1,16 @@
-A remote for Samsung Frame TVs (Tizen) that talks to the TV directly over your local network. No Samsung account, no SmartThings, no cloud round-trip, no tracking. Commands reach the TV in about 20 ms.
+A remote for Samsung Frame TVs (Tizen) that talks to the TV directly over your local network. No Samsung account, no SmartThings, no tracking.
 
 <b>Features</b>
 <ul>
-<li>Exact volume slider (0–100, matches the TV's on-screen number) with −/+ steps and mute</li>
-<li>Art Mode toggle that shows the TV's current art state</li>
-<li>Wake-on-LAN for a TV in standby</li>
-<li>D-pad, OK, Back and Home</li>
-<li>One-tap Plex and YouTube launch, highlighted when that app is on screen</li>
-<li>Finds the TV automatically on the network (SSDP), with manual IP entry as a fallback</li>
+<li>Swipe pad, mouse pointer, number pad and phone keyboard</li>
+<li>The apps on your TV, with the ones you pick on the remote</li>
+<li>Volume slider and phone volume keys</li>
+<li>Inputs, playback keys, subtitles, sleep timer and more</li>
+<li>Tap Power for Art Mode, hold it to turn the TV off</li>
+<li>Cast photos, videos and music, and play YouTube links on the TV</li>
+<li>Browse, upload and set up the pictures on your Frame</li>
 </ul>
 
-On first use, the TV asks once to allow the remote. The pairing token stays on the phone.
+On first use, the TV asks once to allow the remote. Playing a YouTube link goes through youtube.com; everything else stays on your network.
 
-Tested on a 2024 65" The Frame (QN65LS03D). It should work on most recent Samsung Tizen TVs.
+Tested on a 2021 65" The Frame (QE65LS03A). Other recent Samsung Tizen TVs may work.

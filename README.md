@@ -1,147 +1,157 @@
 # Frame Pad
 
-A fork of [velo/frame-remote](https://github.com/velo/frame-remote) (MIT) with a
-touchpad instead of the D-pad wheel and your own TV's apps instead of fixed
-Plex/YouTube buttons.
-
 A native Android remote for Samsung Frame TVs (Tizen) that talks to the TV
-**directly over your LAN**. No Samsung account, no SmartThings, no cloud
-round-trip, no telemetry — just HTTP, UPnP, WebSocket and Wake-on-LAN
-straight to the TV. Commands land in ~20 ms, which is the whole point.
+directly over your home network. No Samsung account, no SmartThings, no
+tracking.
 
-Built for and verified against a 2024 65" The Frame (`QN65LS03DAGXZD`,
-Wi-Fi/BT API 2.0.25), but it should work on most recent Tizen TVs.
+Frame Pad is a fork of [velo/frame-remote](https://github.com/velo/frame-remote)
+by Marvin Froeder (MIT). It adds a SmartThings-style touchpad, the apps found on
+your own TV, a mouse pointer, a phone keyboard, casting and Art Mode management.
+
+<p>
+  <img src="docs/screenshots/remote.jpg" width="24%" alt="Remote with pinned apps and the swipe pad showing the current artwork">
+  <img src="docs/screenshots/tv-controls.jpg" width="24%" alt="TV controls: inputs, playback and more keys">
+  <img src="docs/screenshots/art.jpg" width="24%" alt="Art screen with the pictures stored on the Frame">
+  <img src="docs/screenshots/apps.jpg" width="24%" alt="Apps found on the TV">
+</p>
 
 ## Features
 
-- **Absolute volume slider** (0–100, maps 1:1 to the TV's on-screen number)
-  plus mute — via UPnP `RenderingControl`, the API SmartThings hides
-- **Art Mode toggle** — what the power button on a Frame actually does
-  (see "The Frame's power model" below); the button shows the current state
-- **Wake TV** — a separate, explicit Wake-on-LAN action for a TV that is
-  genuinely powered off (unverified — see below)
-- **Touchpad navigation** — swipe for one arrow step, swipe and keep the
-  finger down to repeat, tap for OK, touch and hold for long-press OK
-- **Mouse pointer** — for the TV's browser and other pointer screens: drag to
-  move, tap to click, drag two fingers to scroll (sent as arrow keys). The app
-  switches to it by itself when the TV reports a pointer screen
-- **Back, Home, Play/Pause** below the pad
-- **Phone volume keys** change the TV's volume while the app is open
-- **Number pad** — digits, dash and OK in place of the touchpad
-- **Keyboard** — type on the phone into the text field focused on the TV; the
-  keyboard button lights amber when the TV reports an open field
-- **Your apps** — the app list is read from the TV; star any app to pin it to
-  the remote. A pinned button lights amber while that app is on screen
-- **SSDP discovery** — finds the TV on first run and auto-fills its IP and
-  MAC; manual entry as fallback
-- Dark, one-handed, thumb-reachable layout
+### Remote
+- **Swipe pad** — swipe for one arrow step, swipe and keep the finger down to
+  repeat, tap for OK, touch and hold for a long OK. The Frame's current artwork
+  can show behind it (whole picture, filling the pad, or off)
+- **Mouse pointer** — drag to move, tap to click, drag two fingers to scroll
+  (sent as arrow keys). The app switches to it when the TV reports a pointer
+  screen, such as in the browser
+- **Number pad** — digits, dash and OK
+- **Keyboard** — type on the phone into the text field selected on the TV; the
+  keyboard button lights up when the TV reports an open field
+- **TV controls** — two HDMI inputs under your own names, next input, source
+  menu, playback keys, subtitles, sleep timer, info, guide, menu, tools,
+  channels and colour keys
+- **Back, Home, Play/Pause**, and a volume slider (0–100, as the TV shows it)
+  with mute. The phone's volume keys work too while the app is open
+- **Power** — tap toggles Art Mode, hold turns the TV off
+
+### Apps
+- The apps installed on the TV, with icons. Star the ones you want on the
+  remote, three to a row
+- Tap to open, hold to close. The app on screen is highlighted
+- An app that is not found can be added by its Tizen ID
+
+### Cast and share
+- Play photos, videos and music from the phone, with pause, stop and seek
+- Play a **YouTube** link in the TV's YouTube app, or a direct link to a video,
+  song or picture
+- All of it also from the **Share** menu of other apps; a shared picture can be
+  uploaded to the Frame
+
+### Art
+- Browse the pictures on the Frame, show one, mark favourites
+- Upload photos from the phone (filling the screen or with a mat) and delete
+  your own
+- Mats, photo filters, brightness, colour tone, slideshow, motion timer and
+  sensitivity, and the room brightness sensor
+
+## Tested with
+
+A 2021 65" The Frame (`QE65LS03AAUXXN`, API 2.0.25, art API 2.03). The original
+project was built against a 2024 model. Other recent Tizen TVs may work, but
+firmwares differ a lot.
+
+Known limits on the tested TV:
+
+- Direct "HDMI 1", "HDMI 2" keys do nothing. The input buttons go Home and press
+  the generic HDMI key once or twice; check that they land on the right port
+- The TV browser opens, but cannot be given a link
+- The sleep timer key opens the TV's own timer menu
+- Wake-on-LAN after a full power-off is untested. Enable **Power On with
+  Mobile** / **Network Standby** on the TV
 
 ## First run
 
-1. Make sure the phone is on the same LAN as the TV.
-2. Open the app — it searches for the TV via SSDP. Tap your TV when it shows
-   up (or enter its IP manually; the MAC is auto-filled from the TV).
-3. Press any navigation key. The TV pops an **"Allow"** prompt for
-   *FrameRemoteAndroid* — accept it once. The pairing token is stored on the
-   phone and the prompt never comes back. ("Forget pairing" in settings
-   clears it.)
+1. Connect the phone to the same network as the TV and turn the TV on.
+2. Open the app and pick your TV when it is found, or enter its IP address.
+3. Accept the **Allow** prompt on the TV. The pairing token is stored on the
+   phone.
+4. Open the apps list (grid button) and star your apps.
 
-## The Frame's power model (read this — it will surprise you)
+If the TV asks again and again, set *Settings → General → External Device
+Manager → Device Connect Manager → Access Notification* to *First Time Only*.
 
-A Frame TV does not power off from software. Verified on a 2024 LS03D
-(API 2.0.25):
+## Building
 
-- `KEY_POWER` **toggles Art Mode**, in both directions. The TV's
-  `PowerState` stays `"on"` the whole time — with Art Mode enabled the
-  Frame is never in deep standby; it stays fully network-alive.
-- `KEY_POWEROFF` is a **silent no-op** on this firmware. The TV ignores it.
-- True deep standby is reachable only physically: a long-press on the
-  actual remote, or disabling Art Mode in the TV's settings.
+Needs JDK 17 and the Android SDK (Android 8.0 or newer on the phone).
 
-So the app's round button is labelled what it is — an **Art Mode toggle** —
-and shows the TV's current art state, read live over the TV's art-app
-channel.
+```
+./gradlew testDebugUnitTest assembleDebug
+```
 
-### Wake TV (Wake-on-LAN) — honest status: unverified
+The APK lands in `app/build/outputs/apk/debug/`. The application ID is
+`at.jinn.frameremote`, so it installs next to the original Frame Remote.
 
-For a TV that is genuinely powered off, the app has a separate, explicit
-**Wake TV** button (shown when the TV stops answering). It sends a standard
-Wake-on-LAN magic-packet burst (UDP 9 and 7; global broadcast, directed
-broadcast and unicast) to the TV's MAC, which the app auto-fills from the
-device info. This is implemented to spec but has **never been observed
-waking this TV** — precisely because no software command can put a Frame
-into the standby state WoL recovers from, so it could not be tested
-end-to-end. For it to have a chance, enable the TV setting usually called
-**Power On with Mobile** / **Network Standby**
-(`Settings → General → Network → Expert Settings`). Wired connections are
-the most reliable.
+The GitHub workflow is inherited from upstream: a `v*` tag builds a release APK,
+signed if the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and
+`KEY_PASSWORD` secrets are set.
 
 ## How it talks to the TV
 
 | Function | Transport |
 |---|---|
-| Reachability / power state / device info | `GET http://tv:8001/api/v2/` |
-| Absolute volume + mute | UPnP SOAP, `http://tv:9197/upnp/control/RenderingControl1` |
-| Keys (nav, art-mode toggle, back, home) | `wss://tv:8002/api/v2/channels/samsung.remote.control` |
-| Art Mode state | `wss://tv:8002/api/v2/channels/com.samsung.art-app` (`get_artmode_status`) |
-| App discovery | WS `ed.installedApp.get`, plus `GET http://tv:8001/api/v2/applications/<appId>` for every id in `res/raw/tizen_app_ids.txt` |
-| App launch | `POST http://tv:8001/api/v2/applications/<appId>` (WS `ed.apps.launch` fallback) |
-| Wake TV | Wake-on-LAN magic packet (UDP 9/7) — unverified, see above |
+| Discovery | SSDP |
+| Device info, power state | `GET http://tv:8001/api/v2/` |
+| App status, launch, close | `http://tv:8001/api/v2/applications/<appId>` |
+| App discovery | WS `ed.installedApp.get`, plus a status request for every ID in `res/raw/tizen_app_ids.txt` |
+| Keys, mouse, text input | `wss://tv:8002/api/v2/channels/samsung.remote.control` |
+| Art Mode and pictures | `wss://tv:8002/api/v2/channels/com.samsung.art-app`; pictures travel over a short-lived TCP socket |
+| Volume, mute | UPnP `RenderingControl`, port 9197 |
+| Casting | UPnP `AVTransport`, port 9197; phone files are served by a one-file web server on the phone |
+| YouTube | DIAL on port 8080 opens the app, then the video is sent through youtube.com |
+| Wake TV | Wake-on-LAN, UDP 9 and 7 |
 
-The TV's WebSocket uses a self-signed certificate; the app relaxes TLS
-verification **only** for the configured TV host, never globally.
+The tested TV answers neither the REST app list nor `ed.installedApp.get`, which
+is why apps are found by asking for known IDs. To add IDs for everyone, extend
+`res/raw/tizen_app_ids.txt`.
 
-The `applications` list endpoint returns 404 on API 2.0.25 and not every
-firmware answers `ed.installedApp.get`, so apps are also found by asking for
-each known id. An app with an unknown id can be added by hand in the Apps
-screen.
+## App icons
 
-## Building
+The TV hands out no icons. Icons for common apps are bundled in
+`app/src/main/assets/appicons/`, fetched by `scripts/fetch-app-icons.py`. Other
+apps borrow the icon of the app with the same name on the phone, or show a
+symbol or their initial. The logos belong to their owners, are used only to
+identify their apps, and are not covered by this repository's license.
 
-```
-./gradlew assembleDebug
-```
+## Privacy and security
 
-CI builds a signed release APK on every `v*` tag and attaches it to a GitHub
-Release. Signing uses the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`,
-`KEY_ALIAS` and `KEY_PASSWORD` repository secrets.
+- The app talks to your TV and sends discovery and wake broadcasts on your
+  network. The one exception: playing a YouTube link contacts youtube.com with
+  the TV's YouTube screen ID and the video ID, as the cast button does
+- The list of apps on the phone is read only to borrow icons and never leaves
+  the phone
+- While casting a file, the phone serves that one file, under a random address,
+  to the TV only
+- The TV itself lets **anyone on your network** control volume, play media,
+  open and close apps and use YouTube without asking. Keys, typing and Art Mode
+  need a paired token
+- The app accepts the TV's self-signed certificate (for the TV's address only).
+  The tested TV also shows paired devices each other's tokens, so pair only
+  devices you trust
+- The pairing token is included in Android backups of the app
 
 ## Troubleshooting
 
-- The app pins all its traffic to **Wi-Fi** while open. With mobile data on
-  and a LAN without internet access, Android would otherwise route
-  everything over cellular and the TV would never answer — the classic
-  "app does nothing" failure. If you are not on Wi-Fi, the app says so
-  instead of failing silently.
-- **Settings → Diagnostics** shows the resolved IP/MAC/pairing state and a
-  **Test connection** button that exercises each transport (REST :8001,
-  UPnP :9197, WebSocket :8002, SSDP) and reports per-transport results.
-- **"TV refused the pairing"**: once a Samsung TV denies a device it
-  refuses that client identity *silently, forever* — it will not prompt
-  again for the same name. **Re-pair** in settings therefore mints a new
-  client identity (e.g. `FrameRemoteAndroid-7f3a2`), drops the stored token
-  and reconnects, so the TV treats it as a new device and shows the Allow
-  prompt again. Normal reconnects always reuse the same identity — only
-  Re-pair rotates it, so the TV's device list is not littered. If the TV
-  still refuses, on the TV go to *Settings → General → External Device
-  Manager → Device Connect Manager → Device List*, remove stale entries,
-  and make sure *Access Notification* is not set to Off. The TV holds the
-  veto here, not the app.
-- **Volume slider replaced by Vol −/+ buttons**: the TV's UPnP volume
-  service refused the request (observed as HTTP 401 while the TV distrusts
-  the device). The app degrades to KEY_VOLUP/KEY_VOLDOWN stepping over the
-  WebSocket and says so, instead of showing a dead slider. It returns to
-  the absolute slider automatically once UPnP answers again — usually
-  after pairing succeeds.
-- Discovery needs the TV awake; manual IP entry is always available in
-  settings regardless of what discovery finds.
-
-## Privacy
-
-The app makes no network connections except to the TV's LAN address you
-configure (and LAN broadcasts for discovery/wake). Nothing is collected,
-nothing phones home.
+- All traffic is pinned to **Wi-Fi** while the app is open, so mobile data does
+  not get in the way
+- **Settings → Diagnostics** tests each connection to the TV
+- **"TV refused the pairing"**: use **Re-pair** in settings, which makes a new
+  identity so the TV asks again. If it still refuses, remove old entries in the
+  TV's device list
+- **Volume slider replaced by buttons**: the TV refused the volume service,
+  usually until pairing succeeds
+- Discovery needs the TV to be on; the IP address can always be entered by hand
 
 ## License
 
-MIT
+[MIT](LICENSE), © Marvin Froeder and the Frame Pad contributors. App logos are
+excluded.
