@@ -15,6 +15,15 @@ your own TV, a mouse pointer, a phone keyboard, casting and Art Mode management.
   <img src="docs/screenshots/apps.jpg" width="24%" alt="Apps found on the TV">
 </p>
 
+The mouse pad controls the TV or, over Bluetooth, another device. Tap the chip
+in its corner to switch, hold it to pick a paired device:
+
+<p>
+  <img src="docs/screenshots/tv-mouse.jpg" width="24%" alt="Mouse pad controlling the TV">
+  <img src="docs/screenshots/bluetooth-mouse.jpg" width="24%" alt="Mouse pad controlling a Bluetooth device">
+  <img src="docs/screenshots/bluetooth-devices.jpg" width="24%" alt="Bluetooth device list with keyboard switch">
+</p>
+
 ## Features
 
 ### Remote
