@@ -95,11 +95,18 @@ class SettingsRepository(private val context: Context) {
     suspend fun saveTv(ip: String, mac: String, name: String) {
         context.dataStore.edit { p ->
             val previousIp = p[Keys.IP]
+            val previousMac = p[Keys.MAC].orEmpty()
             p[Keys.IP] = ip
             p[Keys.MAC] = mac
             p[Keys.NAME] = name
-            // A different TV means the old pairing token is meaningless.
-            if (previousIp != null && previousIp != ip) {
+            // A different TV means the old pairing token is meaningless. The
+            // same TV at a new DHCP address keeps it: compare MACs when known.
+            val otherTv = if (previousMac.isNotBlank() && mac.isNotBlank()) {
+                !previousMac.equals(mac, ignoreCase = true)
+            } else {
+                previousIp != null && previousIp != ip
+            }
+            if (otherTv) {
                 p.remove(Keys.TOKEN)
                 p.remove(Keys.APPS)
                 p.remove(Keys.PINNED)

@@ -35,6 +35,8 @@ data class ArtTarget(val ip: String, val token: String, val clientName: String)
 class ArtClient(
     private val target: () -> ArtTarget?,
     private val onEvent: (event: String, payload: JSONObject) -> Unit,
+    /** The TV granted (or repeated) a pairing token on this channel. */
+    private val onToken: (String) -> Unit = {},
 ) {
     private class Waiter(
         val matches: (JSONObject) -> Boolean,
@@ -66,6 +68,9 @@ class ArtClient(
                     runCatching {
                         val msg = JSONObject(text)
                         when (msg.optString("event")) {
+                            "ms.channel.connect" ->
+                                msg.optJSONObject("data")?.optString("token")
+                                    ?.takeIf { it.isNotBlank() }?.let(onToken)
                             "ms.channel.ready" -> {
                                 synchronized(lock) { ready.complete(Unit) }
                                 onEvent("ready", JSONObject())

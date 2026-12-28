@@ -60,10 +60,11 @@ class ArtController(
     private val onArtwork: (ImageBitmap) -> Unit,
     private val artModeOn: () -> Boolean,
     private val toast: (String) -> Unit,
+    onToken: (String) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(ArtUi())
     val state: StateFlow<ArtUi> = _state
-    private val client = ArtClient(target, ::onEvent)
+    private val client = ArtClient(target, ::onEvent, onToken)
     private val thumbPermits = Semaphore(2)
     private val requested = mutableSetOf<String>()
     private var previewId: String? = null

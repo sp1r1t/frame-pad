@@ -134,12 +134,18 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     /** Ids in the TV's latest own app list; these survive a REST "not found". */
     private var listedIds = emptySet<String>()
 
+    /** The TV accepted the remote channel since the app was last opened. */
+    @Volatile private var remoteAccepted = false
+    @Volatile private var resumed = false
+
     private val socket: RemoteSocket = RemoteSocket(
-        onToken = { token ->
-            viewModelScope.launch { settings.saveToken(token) }
-            toast("Paired with the TV")
+        onToken = ::tokenGranted,
+        onApprovalTimeout = {
+            remoteAccepted = false
+            toast("The TV is waiting for approval. Reopen the app and choose Allow on the TV")
         },
         onState = { s ->
+            if (s == RemoteSocket.State.CONNECTED) remoteAccepted = true
             if (s == RemoteSocket.State.CONNECTED) requestAppList()
             _state.update {
                 it.copy(
@@ -153,6 +159,9 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                     pairingRefused = if (s == RemoteSocket.State.CONNECTED) false else it.pairingRefused,
                 )
             }
+            // Allow was chosen while the app was in the background: the token has
+            // already been handed to tokenGranted, so this connection is done.
+            if (s == RemoteSocket.State.CONNECTED && !resumed) closeRemote()
         },
         onApps = { apps ->
             viewModelScope.launch {
@@ -178,19 +187,40 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
         },
     )
 
+    private fun closeRemote() {
+        remoteAccepted = false
+        socket.disconnect()
+    }
+
     private fun requestAppList() = socket.requestInstalledApps()
+
+    /**
+     * Both the remote and the art channel can receive the TV's token; keep
+     * whichever arrives so the Allow prompt is never needed again.
+     */
+    private fun tokenGranted(token: String) {
+        val stored = _state.value.config.token
+        if (token == stored) return
+        viewModelScope.launch { settings.saveToken(token) }
+        if (stored.isBlank()) toast("Paired with the TV")
+    }
 
     val art = ArtController(
         context = app,
         scope = viewModelScope,
         target = {
-            _state.value.config.takeIf { it.ip.isNotBlank() && it.clientName.isNotBlank() }
-                ?.let { ArtTarget(it.ip, it.token, it.clientName) }
+            // Until the TV accepts the remote channel, opening the art channel too
+            // would put a second Allow prompt on the TV. A stored token is no
+            // proof of that: the TV can forget it.
+            _state.value.config.takeIf {
+                it.ip.isNotBlank() && it.clientName.isNotBlank() && remoteAccepted
+            }?.let { ArtTarget(it.ip, it.token, it.clientName) }
         },
         onArtMode = { on -> _state.update { it.copy(artMode = on) } },
         onArtwork = { picture -> _state.update { it.copy(artwork = picture) } },
         artModeOn = { _state.value.artMode == true },
         toast = ::toast,
+        onToken = ::tokenGranted,
     )
 
     val cast = CastController(app, viewModelScope, upnp) { _state.value.config.ip.takeIf { it.isNotBlank() } }
@@ -232,10 +262,14 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
                     startSearching()
                     art.reset()
                 }
-                if (cfg.ip.isNotBlank() &&
+                // A token that just arrived on a live connection needs no
+                // reconnect: the TV has already accepted this socket.
+                val tokenOnly = cfg.ip == previous.ip && cfg.clientName == previous.clientName &&
+                    _state.value.socketState == RemoteSocket.State.CONNECTED
+                if (cfg.ip.isNotBlank() && !tokenOnly &&
                     (cfg.ip != previous.ip || cfg.token != previous.token || cfg.clientName != previous.clientName)
                 ) {
-                    socket.disconnect()
+                    closeRemote()
                     art.disconnect()
                     connectSocket()
                 }
@@ -251,6 +285,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onResume() {
+        resumed = true
         // Pin every socket to Wi-Fi: with mobile data on and a LAN without
         // internet, Android's default network is cellular and nothing on the
         // LAN would ever answer. Fail loudly when there is no Wi-Fi at all.
@@ -272,7 +307,10 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     fun onPause() {
         pollJob?.cancel()
         pollJob = null
-        socket.disconnect()
+        resumed = false
+        // While the TV's Allow prompt is open, hanging up would lose the token
+        // it grants. That connection ends by itself: accepted or timed out.
+        if (_state.value.socketState != RemoteSocket.State.CONNECTING) closeRemote()
         art.disconnect()
         wifiNet.unbindProcess()
     }
@@ -629,7 +667,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
             settings.saveClientName(mintClientName())
             settings.clearToken()
             delay(150) // let the config collector observe the changes
-            socket.disconnect()
+            closeRemote()
             art.disconnect()
             _state.update { it.copy(pairingRefused = false) }
             connectSocket()
@@ -641,7 +679,7 @@ class TvViewModel(app: Application) : AndroidViewModel(app) {
     fun forgetPairing() {
         viewModelScope.launch {
             settings.clearToken()
-            socket.disconnect()
+            closeRemote()
             toast("Pairing token cleared")
         }
     }

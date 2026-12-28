@@ -25,6 +25,8 @@ class RemoteSocket(
     private val onToken: (String) -> Unit,
     private val onState: (State) -> Unit,
     private val onError: (String) -> Unit = {},
+    /** The TV asked for approval and nobody chose Allow in time. */
+    private val onApprovalTimeout: () -> Unit = {},
     private val onApps: (List<TvApp>) -> Unit = {},
     /** A text field gained (true) or lost (false) focus on the TV. */
     private val onTextField: (Boolean) -> Unit = {},
@@ -58,6 +60,7 @@ class RemoteSocket(
             val request = Request.Builder().url(url).build()
             ws = clientFor(ip).newWebSocket(request, object : WebSocketListener() {
                 override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (!isCurrent(webSocket)) return
                     runCatching {
                         val msg = JSONObject(text)
                         when (msg.optString("event")) {
@@ -76,6 +79,11 @@ class RemoteSocket(
                             "ms.remote.imeStart" -> onTextField(true)
                             "ms.remote.imeEnd" -> onTextField(false)
                             "ms.remote.imeUpdate" -> decodeText(msg.optString("data"))?.let(onTvText)
+                            "ms.channel.timeOut" -> {
+                                onApprovalTimeout()
+                                webSocket.close(1000, null)
+                                dropped(webSocket)
+                            }
                             "ms.channel.unauthorized" -> {
                                 onError("TV refused the pairing — use Re-pair in settings")
                                 webSocket.close(1000, null)
@@ -85,17 +93,28 @@ class RemoteSocket(
                 }
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (!isCurrent(webSocket)) return
                     onError("Remote socket: ${t.message ?: t.javaClass.simpleName}")
-                    dropped()
+                    dropped(webSocket)
                 }
 
-                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = dropped()
+                // OkHttp reports onClosed only once both sides have closed.
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(1000, null)
+                    dropped(webSocket)
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = dropped(webSocket)
             })
         }
     }
 
-    private fun dropped() {
+    private fun isCurrent(socket: WebSocket) = synchronized(lock) { ws === socket }
+
+    /** A late callback from a replaced socket must not discard its successor. */
+    private fun dropped(socket: WebSocket) {
         synchronized(lock) {
+            if (ws !== socket) return
             ws = null
             connected = false
             pending.clear()
