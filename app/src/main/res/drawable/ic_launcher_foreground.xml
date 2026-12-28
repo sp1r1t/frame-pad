@@ -3,19 +3,30 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- picture frame -->
+    <!-- A mitred picture frame around the swipe pad, centred on 54,54 inside the 66dp safe zone -->
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#E8B44A"
-        android:strokeWidth="4"
-        android:pathData="M30,34 L78,34 L78,66 L30,66 Z" />
+        android:fillColor="#1F262E"
+        android:pathData="M31,40 H77 V68 H31 Z" />
     <path
-        android:fillColor="#00000000"
-        android:strokeColor="#E8B44A"
-        android:strokeWidth="2"
-        android:pathData="M35,39 L73,39 L73,61 L35,61 Z" />
-    <!-- play triangle -->
+        android:fillColor="#F4CB78"
+        android:pathData="M28.5,36 H79.5 A1.5,1.5 0 0 1 80.56,36.44 L76,41 H32 L27.44,36.44 A1.5,1.5 0 0 1 28.5,36 Z" />
     <path
         android:fillColor="#E8B44A"
-        android:pathData="M49,44 L61,50 L49,56 Z" />
+        android:pathData="M27.44,36.44 L32,41 V67 L27.44,71.56 A1.5,1.5 0 0 1 27,70.5 V37.5 A1.5,1.5 0 0 1 27.44,36.44 Z" />
+    <path
+        android:fillColor="#D39A35"
+        android:pathData="M80.56,36.44 L76,41 V67 L80.56,71.56 A1.5,1.5 0 0 0 81,70.5 V37.5 A1.5,1.5 0 0 0 80.56,36.44 Z" />
+    <path
+        android:fillColor="#B9812A"
+        android:pathData="M28.5,72 H79.5 A1.5,1.5 0 0 0 80.56,71.56 L76,67 H32 L27.44,71.56 A1.5,1.5 0 0 0 28.5,72 Z" />
+    <path
+        android:fillColor="#F4CB78"
+        android:strokeColor="#F4CB78"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M54,45 L57,48 H51 Z M54,63 L57,60 H51 Z M45,54 L48,51 V57 Z M63,54 L60,51 V57 Z" />
+    <path
+        android:fillColor="#F4CB78"
+        android:pathData="M54,51.4 A2.6,2.6 0 1 1 54,56.6 A2.6,2.6 0 1 1 54,51.4 Z" />
 </vector>

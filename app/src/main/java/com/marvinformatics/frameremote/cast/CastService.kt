@@ -38,7 +38,7 @@ class CastService : Service() {
             this, 1, Intent(this, CastService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("Casting to the TV")
             .setContentText(intent?.getStringExtra(EXTRA_TITLE))
             .setContentIntent(open)
